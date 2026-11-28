@@ -1,3 +1,5 @@
+import 'dart:typed_data';
+
 import 'package:flutter/material.dart';
 import 'package:go_router/go_router.dart';
 import 'package:riverpod_annotation/riverpod_annotation.dart';
@@ -118,6 +120,9 @@ GoRouter goRouter(Ref ref) {
                 draftId: extra?['draftId'] as int?,
                 initialMeasurement: extra?['measurement'] is FrameMeasurement
                     ? extra!['measurement'] as FrameMeasurement
+                    : null,
+                initialEvidencePhoto: extra?['evidencePhoto'] is Uint8List
+                    ? extra!['evidencePhoto'] as Uint8List
                     : null,
               );
             },

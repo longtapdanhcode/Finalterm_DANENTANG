@@ -7,7 +7,8 @@
 - App tính **chỉ số hư hại**, **mức độ** và **chi phí sửa chữa** theo bảng đơn giá do nhà trường quản lý.
 - Phiếu được ký xác nhận, lưu **ngoại tuyến** (Isar), tự đồng bộ lên **Supabase** khi có mạng.
 - Kết quả tổng hợp thành **báo cáo PDF A4**: chi phí theo tòa nhà, danh sách phòng cần ưu tiên sửa.
-- Trên phiếu, chạm vào **ảnh minh chứng** để AI khoanh vùng hư hỏng ngay trên ảnh (Android/iOS).
+- Màn Quét **tô mask** các vùng hư hỏng AI thấy ngay trên khung camera; quét được thẻ QR thì khung đó (đã tô mask) được thêm sẵn làm ảnh minh chứng của phiếu.
+- Trên phiếu, chạm vào **ảnh minh chứng** để AI khoanh vùng hư hỏng ngay trên ảnh, rồi **Lưu làm minh chứng** để giữ ảnh đã khoanh (Android/iOS).
 
 Bản **web** là trung tâm quản lý: xem số liệu, báo cáo và quản lý bảng đơn giá.
 
@@ -56,7 +57,7 @@ Quét thẻ QR trên bề mặt
 
 | Bước | Quy tắc |
 |---|---|
-| Khối lượng | Thấm/mốc, bong sơn, gỉ sét đo theo **m²**; vết nứt đo theo **mét dài**. Diện tích = số điểm mask của model phân vùng; chiều dài nứt ≈ đường chéo phần mask thật. Model chỉ có khung thì dùng khung × π/4 và đường chéo khung |
+| Khối lượng | Thấm/mốc, bong sơn, gỉ sét đo theo **m²**; vết nứt đo theo **mét dài**. Diện tích = số điểm mask của model phân vùng; chiều dài nứt = chiều dài **đường xương** của mask (làm mảnh Zhang–Suen, bước chéo tính √2). Model chỉ có khung thì dùng khung × π/4 và đường chéo khung |
 | Chỉ số hư hại (0–100) | Loại theo m²: diện tích hư ÷ diện tích bề mặt × 100. Vết nứt: (mét nứt ÷ m² bề mặt) ÷ 2 m/m² × 100. Các vùng cùng loại được cộng trước khi tính |
 | Mức độ | Dưới 5: **Nhẹ**; 5–20: **Vừa**; từ 20: **Nặng** |
 | Xử lý toàn bộ | Loại theo m² có chỉ số từ 40: tính tiền theo **cả diện tích bề mặt** |
@@ -149,7 +150,7 @@ docs/kiem-thu/              # Biên bản kiểm thử thủ công
 
   Màn Quét (đo theo thẻ QR) và hộp thoại ảnh minh chứng dùng chung file này. Ánh xạ lớp → loại hư hỏng ở `AiConfig.damageTypeByClass`. `ModelOutputLayout` tự nhận bố cục đầu ra lúc nạp. Hướng dẫn train và script: [`docs/ai-training/HUONG_DAN_TRAIN_MODEL_BE_MAT.md`](docs/ai-training/HUONG_DAN_TRAIN_MODEL_BE_MAT.md).
 - **Mask AP50–95 trên tập test V3:** vết nứt **9,6%**, thấm mốc **21,2%**, bong sơn **26,0%**, gỉ sét **29,9%**. Vết nứt mảnh là trường hợp khó nhất; cần thêm ảnh chụp thật ở trường.
-- **Giải mã:** mỗi ô lấy lớp có điểm cao nhất, lọc theo ngưỡng `0.4` (`AiConfig.thresholdFor`), NMS theo từng lớp (IoU 0,45). Mask của mỗi vùng = tổng (hệ số × proto), cắt trong khung, ngưỡng xác suất 0,5 (`MaskPrototypes`). Đã đối chiếu với ultralytics: diện tích mask lệch dưới 0,5%.
+- **Giải mã:** mỗi ô lấy lớp có điểm cao nhất, lọc theo ngưỡng `0.4` (`AiConfig.thresholdFor`), NMS theo từng lớp (IoU 0,45). Mask của mỗi vùng = tổng (hệ số × proto), cắt trong khung, ngưỡng xác suất 0,5 (`MaskPrototypes`); mask nhị phân giữ trong `Detection.mask` để tô lên camera (`DamageMaskOverlay`) và lên ảnh minh chứng (`damage_evidence_renderer.dart`). Đã đối chiếu với ultralytics: diện tích mask lệch dưới 0,5%.
 - **Ảnh minh chứng (Android/iOS):** trong phiếu, chạm vào ảnh đã đính kèm để mở hộp thoại **Vùng hư hỏng**. Ảnh được xoay đúng hướng, thu cạnh dài về 640 và đệm cạnh ngắn; lọc từ `0.3`, bỏ khung trùng cùng lớp (IoU > 0,5), tô tối đa 20 vùng lên bản xem trước và hiện điểm tin cậy từng lớp. Ảnh gốc vẫn được dùng khi lưu phiếu và xuất PDF.
 - **Phần cứng chạy:** iOS thử **GPU delegate Metal** (cho phép FP16), lỗi thì tự chuyển sang CPU 4 luồng. Với file V3 hiện tại (xuất qua ONNX, có phép `SHAPE` / `GATHER` / `CAST` int64), thử trên iPhone 11 Pro Max mô hình chạy CPU, khoảng 0,5 giây mỗi khung; cần xuất lại từ `best.pt` để dùng GPU.
 - **Tiền xử lý:** AI chỉ nhận ô vuông giữa khung hình, cạnh bằng 70% cạnh ngắn (`AiConfig.cropFraction`), khớp khung xanh trên màn quét.

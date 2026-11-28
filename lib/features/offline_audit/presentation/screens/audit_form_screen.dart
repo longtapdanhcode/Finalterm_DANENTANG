@@ -48,12 +48,16 @@ class AuditFormScreen extends ConsumerStatefulWidget {
   /// Kết quả đo hư hỏng ở màn Quét (nếu có).
   final FrameMeasurement? initialMeasurement;
 
+  /// Khung quét đã tô mask vùng hư hỏng, thêm sẵn làm ảnh minh chứng.
+  final Uint8List? initialEvidencePhoto;
+
   const AuditFormScreen({
     super.key,
     required this.initialScanCode,
     this.initialAiLabel,
     this.draftId,
     this.initialMeasurement,
+    this.initialEvidencePhoto,
   });
 
   @override
@@ -102,6 +106,8 @@ class _AuditFormScreenState extends ConsumerState<AuditFormScreen> {
     _assessmentUsed = _assessment.isUsed;
     _assessment.addListener(_onAssessmentUsageChanged);
     _fillFromCatalog(widget.initialScanCode);
+    final evidence = widget.initialEvidencePhoto;
+    if (evidence != null && evidence.isNotEmpty) _attachPhoto(evidence);
     if (widget.draftId != null) {
       // Phải lắng nghe (không dùng ref.read(...).future): Riverpod 3 tạm dừng
       // provider không có người nghe nên danh sách phiếu có thể không về.
@@ -783,16 +789,7 @@ class _AuditFormScreenState extends ConsumerState<AuditFormScreen> {
     try {
       final bytes = await ref.read(evidencePhotoPickerProvider).pick(source);
       if (bytes == null) return; // người dùng huỷ
-      final name = await _photoStore.save(bytes);
-      if (!mounted) {
-        await _photoStore.delete(name);
-        return;
-      }
-      setState(() {
-        _photoFiles.add(name);
-        _photoBytes[name] = bytes;
-        _addedPhotos.add(name);
-      });
+      await _attachPhoto(bytes);
     } catch (e) {
       if (!mounted) return;
       showFlSnack(
@@ -802,6 +799,43 @@ class _AuditFormScreenState extends ConsumerState<AuditFormScreen> {
             : 'Không chọn được ảnh: $e',
         tone: FlTone.danger,
       );
+    }
+  }
+
+  /// Lưu [bytes] vào kho ảnh rồi gắn vào phiếu (bỏ qua khi đã đủ ảnh).
+  Future<bool> _attachPhoto(Uint8List bytes) async {
+    if (_photoFiles.length >= maxEvidencePhotos) return false;
+    final name = await _photoStore.save(bytes);
+    if (!mounted) {
+      await _photoStore.delete(name);
+      return false;
+    }
+    setState(() {
+      _photoFiles.add(name);
+      _photoBytes[name] = bytes;
+      _addedPhotos.add(name);
+    });
+    return true;
+  }
+
+  /// Lưu ảnh AI đã khoanh vùng hư hỏng làm một ảnh minh chứng mới.
+  Future<void> _saveAnalysedPhoto(Uint8List bytes) async {
+    if (_photoFiles.length >= maxEvidencePhotos) {
+      showFlSnack(
+        context,
+        'Mỗi phiếu chỉ đính kèm tối đa $maxEvidencePhotos ảnh.',
+        tone: FlTone.warning,
+      );
+      return;
+    }
+    try {
+      if (await _attachPhoto(bytes) && mounted) {
+        showFlSnack(context, 'Đã thêm ảnh khoanh vùng vào minh chứng.');
+      }
+    } catch (e) {
+      if (mounted) {
+        showFlSnack(context, 'Không lưu được ảnh: $e', tone: FlTone.danger);
+      }
     }
   }
 
@@ -843,6 +877,7 @@ class _AuditFormScreenState extends ConsumerState<AuditFormScreen> {
     enabled: !ref.watch(auditFormControllerProvider).isSaving,
     onAdd: _addPhoto,
     onRemove: _removePhoto,
+    onSaveAnalysed: _saveAnalysedPhoto,
   );
 }
 
@@ -1142,6 +1177,7 @@ class _EvidencePhotoStrip extends StatelessWidget {
     required this.enabled,
     required this.onAdd,
     required this.onRemove,
+    required this.onSaveAnalysed,
   });
 
   final List<String> files;
@@ -1149,6 +1185,9 @@ class _EvidencePhotoStrip extends StatelessWidget {
   final bool enabled;
   final VoidCallback onAdd;
   final ValueChanged<String> onRemove;
+
+  /// Lưu ảnh đã tô mask (từ hộp thoại "Vùng hư hỏng") làm ảnh minh chứng.
+  final ValueChanged<Uint8List> onSaveAnalysed;
 
   static const double _tile = 84;
 
@@ -1190,6 +1229,26 @@ class _EvidencePhotoStrip extends StatelessWidget {
           TextButton(
             onPressed: () => Navigator.of(context).pop(),
             child: const Text('Đóng'),
+          ),
+          FutureBuilder(
+            future: analysis,
+            builder: (context, snapshot) {
+              final result = snapshot.data;
+              final canSave =
+                  result != null &&
+                  result.labels.isNotEmpty &&
+                  files.length < maxEvidencePhotos;
+              return FilledButton.icon(
+                onPressed: canSave
+                    ? () {
+                        Navigator.of(context).pop();
+                        onSaveAnalysed(result.image);
+                      }
+                    : null,
+                icon: const Icon(Icons.add_photo_alternate_outlined, size: 18),
+                label: const Text('Lưu làm minh chứng'),
+              );
+            },
           ),
         ],
       ),

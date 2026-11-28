@@ -47,6 +47,19 @@ class AiConfig {
     3: DamageType.rust,
   };
 
+  /// Màu tô mask theo lớp (ARGB) trên màn Quét và ảnh minh chứng: nứt đỏ,
+  /// thấm/mốc xanh dương, bong sơn vàng, gỉ sét cam.
+  static const Map<int, int> maskColorByClass = {
+    0: 0xFFFF4D4D,
+    1: 0xFF40A9FF,
+    2: 0xFFFFD43B,
+    3: 0xFFFF8A3D,
+  };
+
+  /// Màu tô của lớp [classIndex] (lớp lạ: màu nhấn của màn Quét).
+  static int maskColorFor(int classIndex) =>
+      maskColorByClass[classIndex] ?? 0xFF45D6B5;
+
   /// Ngưỡng IoU khi lọc các khung trùng nhau của cùng một lớp.
   static const double nmsIouThreshold = 0.45;
 

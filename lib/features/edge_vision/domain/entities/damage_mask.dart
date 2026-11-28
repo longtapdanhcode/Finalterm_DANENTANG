@@ -1,5 +1,3 @@
-import 'dart:typed_data';
-
 import 'package:flutter/foundation.dart';
 
 /// Mask nhị phân của một vùng hư hỏng, cắt theo khung của vùng đó trên lưới
