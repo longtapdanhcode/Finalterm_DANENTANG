@@ -3,10 +3,11 @@ import 'package:field_inventory_edge_ai/features/damage_assessment/domain/entiti
 class AiConfig {
   const AiConfig._();
 
-  /// Mô hình phân vùng YOLOv8n-seg V3, 4 lớp hư hỏng bề mặt, xuất qua ONNX
-  /// opset 13 sang TFLite float32 (onnx2tf). Đầu vào 1x3x640x640 (NCHW, RGB
+  /// Mô hình phân vùng YOLOv8n-seg V3, 4 lớp hư hỏng bề mặt, xuất bằng
+  /// Ultralytics `format='tflite'` (litert-torch) sang TFLite float32 để
+  /// chạy được GPU Metal. Đầu vào 1x3x640x640 (NCHW, RGB
   /// 0..1). Hai đầu ra:
-  /// - 1x40x8400: cx, cy, w, h (pixel 0..640), điểm 4 lớp, 32 hệ số mask;
+  /// - 1x40x8400: cx, cy, w, h (chuẩn hoá 0..1), điểm 4 lớp, 32 hệ số mask;
   /// - 1x32x160x160: proto mask cho cả ô ảnh vào.
   /// Màn Quét (đo theo thẻ QR) và hộp thoại "Vùng hư hỏng" trên ảnh minh
   /// chứng dùng chung file này.

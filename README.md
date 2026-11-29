@@ -144,15 +144,15 @@ docs/kiem-thu/              # Biên bản kiểm thử thủ công
 
 ### Pipeline Edge AI
 
-- **Model:** YOLOv8n-seg **V3** phân vùng 4 lớp bề mặt, thứ tự lớp: vết nứt, thấm nước / ẩm mốc, bong tróc sơn, gỉ sét. Train 120 epoch ở 640 trên Kaggle; checkpoint `best.pt` xuất qua ONNX opset 13 sang TFLite float32 (`assets/models/damage_segmentation_v3.tflite`, 13,8 MB):
+- **Model:** YOLOv8n-seg **V3** phân vùng 4 lớp bề mặt, thứ tự lớp: vết nứt, thấm nước / ẩm mốc, bong tróc sơn, gỉ sét. Train 120 epoch ở 640 trên Kaggle; checkpoint `best.pt` (bản gửi 29/11, cùng trọng số với bản V3 trước) xuất thẳng bằng Ultralytics `format='tflite'` (litert-torch) sang TFLite float32 (`assets/models/damage_segmentation_v3.tflite`, 13,8 MB). Đồ thị không còn phép SHAPE/GATHER/CAST int64 của bản xuất qua ONNX nên chạy được GPU delegate Metal; đầu ra khớp PyTorch (lệch < 1e-5):
   - vào `1×3×640×640` (NCHW, RGB 0..1);
-  - ra `1×40×8400` (cx, cy, w, h theo pixel 0..640 + điểm 4 lớp + 32 hệ số mask) và `1×32×160×160` (proto mask).
+  - ra `1×40×8400` (cx, cy, w, h chuẩn hoá 0..1 + điểm 4 lớp + 32 hệ số mask) và `1×32×160×160` (proto mask).
 
-  Màn Quét (đo theo thẻ QR) và hộp thoại ảnh minh chứng dùng chung file này. Ánh xạ lớp → loại hư hỏng ở `AiConfig.damageTypeByClass`. `ModelOutputLayout` tự nhận bố cục đầu ra lúc nạp. Hướng dẫn train và script: [`docs/ai-training/HUONG_DAN_TRAIN_MODEL_BE_MAT.md`](docs/ai-training/HUONG_DAN_TRAIN_MODEL_BE_MAT.md).
+  Màn Quét (đo theo thẻ QR) và hộp thoại ảnh minh chứng dùng chung file này. Ánh xạ lớp → loại hư hỏng ở `AiConfig.damageTypeByClass`. `ModelOutputLayout` tự nhận bố cục đầu ra lúc nạp; cả hai bộ giải mã nhận được toạ độ khung theo pixel hoặc 0..1. Hướng dẫn train và script: [`docs/ai-training/HUONG_DAN_TRAIN_MODEL_BE_MAT.md`](docs/ai-training/HUONG_DAN_TRAIN_MODEL_BE_MAT.md).
 - **Mask AP50–95 trên tập test V3:** vết nứt **9,6%**, thấm mốc **21,2%**, bong sơn **26,0%**, gỉ sét **29,9%**. Vết nứt mảnh là trường hợp khó nhất; cần thêm ảnh chụp thật ở trường.
 - **Giải mã:** mỗi ô lấy lớp có điểm cao nhất, lọc theo ngưỡng `0.4` (`AiConfig.thresholdFor`), NMS theo từng lớp (IoU 0,45). Mask của mỗi vùng = tổng (hệ số × proto), cắt trong khung, ngưỡng xác suất 0,5 (`MaskPrototypes`); mask nhị phân giữ trong `Detection.mask` để tô lên camera (`DamageMaskOverlay`) và lên ảnh minh chứng (`damage_evidence_renderer.dart`). Đã đối chiếu với ultralytics: diện tích mask lệch dưới 0,5%.
 - **Ảnh minh chứng (Android/iOS):** trong phiếu, chạm vào ảnh đã đính kèm để mở hộp thoại **Vùng hư hỏng**. Ảnh được xoay đúng hướng, thu cạnh dài về 640 và đệm cạnh ngắn; lọc từ `0.3`, bỏ khung trùng cùng lớp (IoU > 0,5), tô tối đa 20 vùng lên bản xem trước và hiện điểm tin cậy từng lớp. Ảnh gốc vẫn được dùng khi lưu phiếu và xuất PDF.
-- **Phần cứng chạy:** iOS thử **GPU delegate Metal** (cho phép FP16), lỗi thì tự chuyển sang CPU 4 luồng. Với file V3 hiện tại (xuất qua ONNX, có phép `SHAPE` / `GATHER` / `CAST` int64), thử trên iPhone 11 Pro Max mô hình chạy CPU, khoảng 0,5 giây mỗi khung; cần xuất lại từ `best.pt` để dùng GPU.
+- **Phần cứng chạy:** iOS dùng **GPU delegate Metal** (cho phép FP16), lỗi thì tự chuyển sang CPU 4 luồng. Bản xuất qua ONNX trước đây không chạy được Metal (CPU ~0,5 s/khung); cần đo lại thời gian trên máy với bản xuất mới.
 - **Tiền xử lý:** AI chỉ nhận ô vuông giữa khung hình, cạnh bằng 70% cạnh ngắn (`AiConfig.cropFraction`), khớp khung xanh trên màn quét.
   - **iOS:** bản vá `mobile_scanner` cắt ô này về RGB 640×640 bằng CoreGraphics và gửi qua khóa `aiInput`. Toạ độ góc mã QR và ô cắt cùng nằm trên một ảnh gốc, nên phép quy đổi kích thước không phụ thuộc chiều xoay máy.
   - **Nền tảng khác:** giải mã JPEG bằng `dart:ui` rồi cắt ô giữa.

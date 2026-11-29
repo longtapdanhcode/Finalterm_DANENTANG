@@ -130,6 +130,14 @@ List<String> paintDamageMasks(
   int padY,
 ) {
   double value(int channel, int anchor) => scores[channel * _anchors + anchor];
+  // Bản xuất bằng onnx2tf cho toạ độ khung theo pixel (0..640), bản xuất bằng
+  // Ultralytics (litert-torch) cho 0..1: đổi về pixel khi cần.
+  var boxMax = 0.0;
+  for (var i = 0; i < 4 * _anchors; i++) {
+    final v = scores[i];
+    if (v.isFinite && v > boxMax) boxMax = v;
+  }
+  final boxScale = boxMax > 2 ? 1.0 : _inputSize.toDouble();
   final candidates = <_Detection>[];
   for (var anchor = 0; anchor < _anchors; anchor++) {
     var label = 0;
@@ -138,10 +146,10 @@ List<String> paintDamageMasks(
     }
     final score = value(4 + label, anchor);
     if (!score.isFinite || score < 0.3) continue;
-    final cx = value(0, anchor);
-    final cy = value(1, anchor);
-    final halfWidth = value(2, anchor) / 2;
-    final halfHeight = value(3, anchor) / 2;
+    final cx = value(0, anchor) * boxScale;
+    final cy = value(1, anchor) * boxScale;
+    final halfWidth = value(2, anchor) * boxScale / 2;
+    final halfHeight = value(3, anchor) * boxScale / 2;
     final left = math.max(padX.toDouble(), cx - halfWidth);
     final top = math.max(padY.toDouble(), cy - halfHeight);
     final right = math.min((padX + photo.width).toDouble(), cx + halfWidth);
