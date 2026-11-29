@@ -284,6 +284,7 @@ void main() {
         WidgetTester tester, {
         int? draftId,
         List<AuditRecordModel> records = const [],
+        Uint8List? evidence,
       }) async {
         tester.view.physicalSize = const Size(420, 2400);
         tester.view.devicePixelRatio = 1;
@@ -298,6 +299,7 @@ void main() {
                 body: AuditFormScreen(
                   initialScanCode: 'TS-DC-0142',
                   draftId: draftId,
+                  initialEvidencePhoto: evidence,
                 ),
               ),
             ),
@@ -382,6 +384,17 @@ void main() {
         await pumpForm(tester, draftId: 5, records: [draft]);
         expect(find.text('1/3 ảnh'), findsOneWidget);
         expect(find.byType(Image), findsWidgets);
+      });
+
+      testWidgets('ảnh khoanh vùng từ màn Quét được thêm sẵn', (tester) async {
+        await pumpForm(tester, evidence: sampleJpeg());
+        expect(find.text('1/3 ảnh'), findsOneWidget);
+        expect(store.files, hasLength(1));
+
+        // Thoát không lưu: ảnh thêm sẵn cũng được dọn như ảnh vừa chụp.
+        await tester.pumpWidget(const SizedBox());
+        await tester.pumpAndSettle();
+        expect(store.files, isEmpty);
       });
     });
   });

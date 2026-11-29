@@ -10,9 +10,11 @@ import 'package:field_inventory_edge_ai/core/utils/responsive_layout.dart';
 import 'package:field_inventory_edge_ai/core/widgets/fieldline_widgets.dart';
 import 'package:field_inventory_edge_ai/features/damage_assessment/domain/damage_measurer.dart';
 
+import '../../domain/entities/detection.dart';
 import '../../domain/entities/scan_result.dart';
 import '../controllers/scanner_controller.dart';
 import '../widgets/ai_diagnostics_panel.dart';
+import '../widgets/damage_mask_overlay.dart';
 import '../widgets/measurement_card.dart';
 import '../widgets/scanner_overlay.dart';
 
@@ -54,6 +56,7 @@ class _ScannerScreenState extends ConsumerState<ScannerScreen>
     String scanCode,
     String? aiLabel, {
     FrameMeasurement? measurement,
+    Uint8List? evidencePhoto,
   }) {
     final now = DateTime.now();
     if (_isNavigating) return;
@@ -72,6 +75,7 @@ class _ScannerScreenState extends ConsumerState<ScannerScreen>
             'scanCode': scanCode,
             'aiLabel': aiLabel,
             'measurement': ?measurement,
+            'evidencePhoto': ?evidencePhoto,
           },
         )
         .then((_) {
@@ -106,6 +110,8 @@ class _ScannerScreenState extends ConsumerState<ScannerScreen>
           ref
               .read(scannerControllerProvider.notifier)
               .measurementWithoutMarker(),
+      // Khung quét đã tô mask vùng hư hỏng: thêm sẵn làm ảnh minh chứng.
+      evidencePhoto: result == null ? null : uiState.evidenceFrame,
     );
   }
 
@@ -559,6 +565,12 @@ class _CameraBox extends ConsumerWidget {
                 ),
                 onDetect: notifier.onBarcodeScanned,
               ),
+              // Mask vùng hư hỏng AI vừa thấy, tô thẳng lên khung camera.
+              if (aiMode && uiState.status != ScannerStatus.success)
+                DamageMaskOverlay(
+                  detections: uiState.regions,
+                  frameSize: uiState.regionsFrameSize,
+                ),
               const Positioned(
                 left: 18,
                 top: 16,
@@ -670,6 +682,8 @@ class _CameraBox extends ConsumerWidget {
                 _ScanSuccessOverlay(
                   frame: uiState.successFrame,
                   code: uiState.latestResult!.displayValue,
+                  regions: aiMode ? uiState.regions : const [],
+                  frameSize: uiState.regionsFrameSize,
                 ),
               if (uiState.status == ScannerStatus.loadingModel ||
                   uiState.status == ScannerStatus.requestingPermission)
@@ -704,10 +718,19 @@ class _CameraBox extends ConsumerWidget {
 /// Hình xác nhận quét thành công: khung hình vừa quét làm nền mờ, dấu tích lớn
 /// và mã đã đọc, thay cho khung xanh trống sau khi camera dừng.
 class _ScanSuccessOverlay extends StatelessWidget {
-  const _ScanSuccessOverlay({required this.frame, required this.code});
+  const _ScanSuccessOverlay({
+    required this.frame,
+    required this.code,
+    this.regions = const [],
+    this.frameSize = Size.zero,
+  });
 
   final Uint8List? frame;
   final String code;
+
+  /// Vùng hư hỏng trên khung vừa quét (tô trên lớp làm mờ để vẫn thấy rõ).
+  final List<Detection> regions;
+  final Size frameSize;
 
   @override
   Widget build(BuildContext context) {
@@ -719,6 +742,8 @@ class _ScanSuccessOverlay extends StatelessWidget {
         ColoredBox(
           color: FlColors.camera.withValues(alpha: frame != null ? 0.72 : 1),
         ),
+        if (frame != null)
+          DamageMaskOverlay(detections: regions, frameSize: frameSize),
         Center(
           child: Column(
             mainAxisSize: MainAxisSize.min,

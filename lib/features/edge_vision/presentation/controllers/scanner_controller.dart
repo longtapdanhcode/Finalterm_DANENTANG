@@ -1,5 +1,6 @@
 import 'dart:async';
 import 'dart:math' as math;
+import 'dart:ui' show Size;
 
 import 'package:flutter/foundation.dart';
 import 'package:mobile_scanner/mobile_scanner.dart';
@@ -9,7 +10,9 @@ import 'package:riverpod_annotation/riverpod_annotation.dart';
 import 'package:field_inventory_edge_ai/core/ai_pipeline/ai_config.dart';
 import 'package:field_inventory_edge_ai/features/damage_assessment/domain/damage_measurer.dart';
 
+import '../../data/damage_evidence_renderer.dart';
 import '../../data/repositories/scanner_repository_impl.dart';
+import '../../domain/entities/detection.dart';
 import '../../data/repositories/vision_ai_providers.dart';
 import '../../domain/entities/scan_result.dart';
 import '../../domain/entities/vision_analysis.dart';
@@ -105,7 +108,19 @@ class ScannerUiState {
   /// Đang chạy AI trên khung quét thành công để đo.
   final bool isMeasuring;
 
+  /// Các vùng hư hỏng (kèm mask) của khung AI gần nhất, để tô lên camera.
+  final List<Detection> regions;
+
+  /// Kích thước khung hình camera ứng với [regions].
+  final Size regionsFrameSize;
+
+  /// Khung quét thành công đã tô mask, dùng làm ảnh minh chứng cho phiếu.
+  final Uint8List? evidenceFrame;
+
   const ScannerUiState({
+    this.regions = const [],
+    this.regionsFrameSize = Size.zero,
+    this.evidenceFrame,
     this.measurement,
     this.isMeasuring = false,
     this.ai = const AiDiagnostics(),
@@ -129,8 +144,17 @@ class ScannerUiState {
     FrameMeasurement? measurement,
     bool clearMeasurement = false,
     bool? isMeasuring,
+    List<Detection>? regions,
+    Size? regionsFrameSize,
+    Uint8List? evidenceFrame,
+    bool clearEvidenceFrame = false,
   }) {
     return ScannerUiState(
+      regions: regions ?? this.regions,
+      regionsFrameSize: regionsFrameSize ?? this.regionsFrameSize,
+      evidenceFrame: clearEvidenceFrame
+          ? null
+          : (evidenceFrame ?? this.evidenceFrame),
       measurement: clearMeasurement ? null : (measurement ?? this.measurement),
       isMeasuring: isMeasuring ?? this.isMeasuring,
       ai: ai ?? this.ai,
@@ -335,6 +359,12 @@ class ScannerController extends _$ScannerController {
     return m.isEmpty ? null : m;
   }
 
+  /// Kích thước khung hình AI vừa phân tích (ưu tiên số AI báo về).
+  static Size _frameSizeOf(VisionAnalysis a, MobileScannerCapture capture) =>
+      a.frameWidth > 0 && a.frameHeight > 0
+      ? Size(a.frameWidth.toDouble(), a.frameHeight.toDouble())
+      : capture.size;
+
   static const _measurer = DamageMeasurer(
     cropFraction: AiConfig.cropFraction,
     damageTypeByClass: AiConfig.damageTypeByClass,
@@ -398,11 +428,25 @@ class ScannerController extends _$ScannerController {
       if (objects.isNotEmpty) {
         _emptyFrames = 0;
         if (analysis.detections.isNotEmpty) _lastDamageAnalysis = analysis;
-        state = state.copyWith(detectedObjects: objects, ai: ai);
+        state = state.copyWith(
+          detectedObjects: objects,
+          ai: ai,
+          // Sau khi quét được mã, vùng tô là của khung đo (xem _measure).
+          regions: state.status == ScannerStatus.success
+              ? null
+              : analysis.detections,
+          regionsFrameSize: state.status == ScannerStatus.success
+              ? null
+              : _frameSizeOf(analysis, capture),
+        );
       } else if (state.detectedObjects.isNotEmpty &&
           ++_emptyFrames >= _clearAfterEmptyFrames) {
         _emptyFrames = 0;
-        state = state.copyWith(detectedObjects: const [], ai: ai);
+        state = state.copyWith(
+          detectedObjects: const [],
+          ai: ai,
+          regions: state.status == ScannerStatus.success ? null : const [],
+        );
       } else {
         state = state.copyWith(ai: ai);
       }
@@ -432,6 +476,8 @@ class ScannerController extends _$ScannerController {
           latestResult: result,
           successFrame: capture.image,
           clearMeasurement: true,
+          clearEvidenceFrame: true,
+          regions: const [],
         );
         unawaited(_measure(capture, barcode, analysis));
         break;
@@ -478,7 +524,31 @@ class ScannerController extends _$ScannerController {
       frameShortSidePx: math.min(size.width, size.height),
       scale: MarkerScale.fromCorners(barcode.corners, AiConfig.markerSizeCm),
     );
-    state = state.copyWith(isMeasuring: false, measurement: measurement);
+    state = state.copyWith(
+      isMeasuring: false,
+      measurement: measurement,
+      regions: analysis.detections,
+      regionsFrameSize: _frameSizeOf(analysis, capture),
+    );
+    if (analysis.detections.any((d) => d.mask != null)) {
+      final frame = capture.image!;
+      final evidence = await _renderEvidence(frame, analysis.detections);
+      // Bỏ nếu đã rời màn hoặc đã quét tiếp sang mã khác.
+      if (!ref.mounted || !identical(state.successFrame, frame)) return;
+      if (evidence != null) state = state.copyWith(evidenceFrame: evidence);
+    }
+  }
+
+  Future<Uint8List?> _renderEvidence(
+    Uint8List frame,
+    List<Detection> detections,
+  ) async {
+    try {
+      return await ref.read(damageEvidenceRendererProvider)(frame, detections);
+    } catch (e) {
+      debugPrint('[ScannerController] Không tô được ảnh minh chứng: $e');
+      return null;
+    }
   }
 
   /// Tiếp tục quét mã tiếp theo
@@ -489,6 +559,8 @@ class ScannerController extends _$ScannerController {
       errorMessage: null,
       clearMeasurement: true,
       isMeasuring: false,
+      regions: const [],
+      clearEvidenceFrame: true,
     );
     await startCamera();
   }

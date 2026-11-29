@@ -1,7 +1,9 @@
 import 'dart:math' as math;
 import 'dart:typed_data';
 
+import 'entities/damage_mask.dart';
 import 'entities/detection.dart';
+import 'mask_skeleton.dart';
 
 /// Bộ proto mask của YOLOv8-seg: [channels] ảnh [size]×[size] (thường
 /// 32 × 160 × 160), ứng với toàn bộ ô ảnh vào AI.
@@ -32,9 +34,9 @@ class MaskPrototypes {
 
   /// Tính mask của [d] (chỉ trong khung của nó, như ultralytics) rồi đo:
   /// - diện tích = số điểm mask / tổng số điểm của ô proto;
-  /// - chiều dài = √(số hàng² + số cột²) có mask, / cạnh ô proto. Với vết
-  ///   nứt mảnh, đây là chiều dài đường chéo phần mask thật, sát hơn đường
-  ///   chéo khung khi vết nứt cong hoặc khung rộng hơn vết.
+  /// - chiều dài = chiều dài đường xương của mask (làm mảnh Zhang–Suen, kề
+  ///   chéo tính √2) / cạnh ô proto. Với vết nứt cong hoặc chạy zig-zag, số
+  ///   này sát chiều dài thật hơn đường chéo khung.
   ///
   /// `null` khi [d] không có hệ số mask hợp lệ.
   Detection? measure(Detection d, {double threshold = 0.5}) {
@@ -44,27 +46,40 @@ class MaskPrototypes {
     final logitThreshold = math.log(threshold / (1 - threshold));
 
     int px(double v) => (v * size).clamp(0, size).toInt();
-    final x0 = px(d.left), x1 = math.max(px(d.right), x0 + 1);
-    final y0 = px(d.top), y1 = math.max(px(d.bottom), y0 + 1);
+    final x0 = math.min(px(d.left), size - 1);
+    final y0 = math.min(px(d.top), size - 1);
+    final x1 = math.min(math.max(px(d.right), x0 + 1), size);
+    final y1 = math.min(math.max(px(d.bottom), y0 + 1), size);
+    final width = x1 - x0, height = y1 - y0;
 
+    final bits = Uint8List(width * height);
     var count = 0;
-    final rows = <int>{};
-    final cols = <int>{};
-    for (var y = y0; y < y1 && y < size; y++) {
-      for (var x = x0; x < x1 && x < size; x++) {
+    for (var y = y0; y < y1; y++) {
+      for (var x = x0; x < x1; x++) {
         var logit = 0.0;
         for (var k = 0; k < channels; k++) {
           logit += coefficients[k] * at(k, y, x);
         }
         if (logit > logitThreshold) {
           count++;
-          rows.add(y);
-          cols.add(x);
+          bits[(y - y0) * width + x - x0] = 1;
         }
       }
     }
-    final length =
-        math.sqrt(rows.length * rows.length + cols.length * cols.length) / size;
-    return d.withMask(area: count / (size * size), length: length);
+    final length = count == 0
+        ? 0.0
+        : skeletonLength(thinMask(bits, width, height), width, height) / size;
+    return d.withMask(
+      area: count / (size * size),
+      length: length,
+      mask: DamageMask(
+        left: x0,
+        top: y0,
+        width: width,
+        height: height,
+        gridSize: size,
+        bits: bits,
+      ),
+    );
   }
 }
