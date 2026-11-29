@@ -127,10 +127,10 @@ Tất cả màn hình đều đã hoàn thành. App hiện trường (iOS / Andr
 
 #### Phân vùng hư hỏng trên ảnh minh chứng
 
-- **Model:** YOLOv8n-seg V3, huấn luyện 120 epoch ở kích thước 640. Checkpoint `fieldline/fieldline_retrain_120/weights/best.pt` trong `TrainDACN2V3.zip` được xuất qua ONNX opset 13 sang TFLite float32 và đóng gói tại `assets/models/damage_segmentation_v3.tflite`.
-- **Sử dụng:** thêm hoặc chọn ảnh minh chứng trong form, sau đó chạm vào ảnh đã đính kèm. App chạy bằng CPU trong isolate, tô vùng dự đoán lên bản xem trước và hiển thị điểm tin cậy từng lớp. Suy luận chạy trên thiết bị Android/iOS.
+- **Model:** YOLOv8n-seg V3, huấn luyện 120 epoch ở kích thước 640. Checkpoint `fieldline/fieldline_retrain_120/weights/best.pt` trong `TrainDACN2V3.zip` được xuất sang ONNX opset 13 cố định kích thước với Ultralytics. Các phép tính kích thước được tính trước khi chuyển sang TFLite float32. File `assets/models/damage_segmentation_v3.tflite` không còn toán tử `SHAPE`, `GATHER`, `CAST` hay tensor `int64`.
+- **Sử dụng:** thêm hoặc chọn ảnh minh chứng trong form, sau đó chạm vào ảnh đã đính kèm. App chạy suy luận trong isolate, tô vùng dự đoán lên bản xem trước và hiển thị điểm tin cậy từng lớp. iOS ưu tiên Metal và chạy lại bằng CPU 4 luồng nếu gặp lỗi khi khởi tạo hoặc suy luận. Android chạy CPU 4 luồng.
 - **Input/output:** RGB float32 `1×3×640×640` có đệm khi ảnh lệch tỉ lệ. Đầu ra `1×40×8400` chứa khung, điểm của 4 lớp và hệ số mask. Tensor `1×32×160×160` chứa các mask cơ sở. App lọc dự đoán từ 0,30, loại khung trùng theo từng lớp và dựng tối đa 20 vùng trên ảnh xem trước.
-- **Kiểm tra chuyển đổi:** cả hai tensor đầu ra của TFLite đã được so với ONNX trên một ảnh mẫu. SHA-256 của file TFLite là `59c5f33e06321410ead12f6bfb48117c5fdccf2cab4c1d1878f358f16a7e1ad9`.
+- **Kiểm tra chuyển đổi:** cả hai tensor đầu ra của TFLite chạy trên CPU đã được so với ONNX trên ảnh mẫu, đầu vào rỗng và dữ liệu ngẫu nhiên. SHA-256 của file TFLite là `dd25fab28a02de1fba5c16dd825584f620b7d4c75c67ba9bf0158b27c1c58ea6`. Tốc độ Metal cần đo trên iPhone thật.
 - **Mask AP50–95 trên tập test của V3:** vết nứt **9,6%**, thấm mốc **21,2%**, bong sơn **26,0%**, gỉ sét **29,9%**. Các chỉ số này đo chất lượng phân vùng trên tập test; người kiểm kê cần đối chiếu vùng AI tô với ảnh gốc.
 - **Hướng phát triển:** hiệu chỉnh kích thước từ mốc trong ảnh để tính m/m², xác nhận khối lượng thi công và tính chi phí theo bảng đơn giá.
 

@@ -4,6 +4,7 @@ import 'dart:math' as math;
 import 'package:flutter/foundation.dart';
 import 'package:flutter/services.dart';
 import 'package:image/image.dart' as img;
+import 'package:path_provider/path_provider.dart';
 import 'package:tflite_flutter/tflite_flutter.dart';
 
 const _modelPath = 'assets/models/damage_segmentation_v3.tflite';
@@ -20,16 +21,18 @@ Future<({Uint8List image, List<String> labels})> analyzeDamagePhoto(
   Uint8List photo,
 ) async {
   final model = await rootBundle.load(_modelPath);
+  final cache = await getTemporaryDirectory();
   return compute(_analyze, (
     model.buffer.asUint8List(model.offsetInBytes, model.lengthInBytes),
     photo,
+    cache.path,
   ));
 }
 
 ({Uint8List image, List<String> labels}) _analyze(
-  (Uint8List, Uint8List) request,
+  (Uint8List, Uint8List, String) request,
 ) {
-  final (model, photo) = request;
+  final (model, photo, cachePath) = request;
   final decoded = img.decodeImage(photo);
   if (decoded == null) throw const FormatException('Không đọc được ảnh.');
 
@@ -58,9 +61,58 @@ Future<({Uint8List image, List<String> labels})> analyzeDamagePhoto(
 
   final scores = Float32List(_detectionChannels * _anchors);
   final prototypes = Float32List(_prototypeCount * _maskSize * _maskSize);
+  // fromFile avoids retaining a native copy of the model for every photo.
+  final directory = Directory(cachePath).createTempSync('fieldline-v3-');
+  try {
+    final modelFile = File('${directory.path}/damage.tflite')
+      ..writeAsBytesSync(model);
+    _runOnAvailableBackend(modelFile, input, scores, prototypes);
+  } finally {
+    directory.deleteSync(recursive: true);
+  }
+
+  final labels = paintDamageMasks(resized, scores, prototypes, padX, padY);
+  return (
+    image: labels.isEmpty ? photo : img.encodePng(resized),
+    labels: labels,
+  );
+}
+
+void _runOnAvailableBackend(
+  File model,
+  Float32List input,
+  Float32List scores,
+  Float32List prototypes,
+) {
+  if (Platform.isIOS) {
+    GpuDelegate? metal;
+    try {
+      metal = GpuDelegate();
+      if (metal.base.address == 0) {
+        throw StateError('Không tạo được delegate Metal.');
+      }
+      _runInference(model, input, scores, prototypes, delegate: metal);
+      return;
+    } catch (error) {
+      debugPrint('[DamageV3] Metal gặp lỗi, chạy lại trên CPU: $error');
+    } finally {
+      if (metal != null && metal.base.address != 0) metal.delete();
+    }
+  }
+  _runInference(model, input, scores, prototypes);
+}
+
+void _runInference(
+  File model,
+  Float32List input,
+  Float32List scores,
+  Float32List prototypes, {
+  GpuDelegate? delegate,
+}) {
   final options = InterpreterOptions()..threads = 4;
   try {
-    final interpreter = Interpreter.fromBuffer(model, options: options);
+    if (delegate != null) options.addDelegate(delegate);
+    final interpreter = Interpreter.fromFile(model, options: options);
     try {
       final outputs = interpreter.getOutputTensors();
       if (!listEquals(interpreter.getInputTensor(0).shape, [
@@ -89,12 +141,6 @@ Future<({Uint8List image, List<String> labels})> analyzeDamagePhoto(
   } finally {
     options.delete();
   }
-
-  final labels = paintDamageMasks(resized, scores, prototypes, padX, padY);
-  return (
-    image: labels.isEmpty ? photo : img.encodePng(resized),
-    labels: labels,
-  );
 }
 
 typedef _Detection = ({
