@@ -244,6 +244,16 @@ flutter run                 # mobile / macOS (chế độ hiện trường)
 flutter run -d chrome       # bản web (trung tâm quản lý)
 ```
 
+### 5. Đưa bản web lên Cloudflare Pages
+
+Máy build của Cloudflare không có Flutter và repo không chứa `supabase_config.dart`, nên dùng script `scripts/cloudflare_build.sh` (tự tải Flutter, tạo file cấu hình từ biến môi trường rồi `flutter build web`). Trong Pages → Settings → Build:
+
+| Mục | Giá trị |
+|---|---|
+| Build command | `bash scripts/cloudflare_build.sh` |
+| Build output directory | `build/web` |
+| Biến môi trường | `SUPABASE_URL`, `SUPABASE_ANON_KEY` |
+
 ## Lưu ý theo nền tảng
 
 - **iOS:**
