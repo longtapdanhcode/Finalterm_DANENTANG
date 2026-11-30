@@ -1,11 +1,11 @@
 #!/usr/bin/env bash
-# Build bản web quản lý trên Cloudflare Pages (máy build của Cloudflare không
+# Build bản web quản lý trên Cloudflare (máy build của Cloudflare không
 # có sẵn Flutter, và supabase_config.dart không nằm trong repo).
 #
-# Cài đặt trong Cloudflare Pages → Settings → Build:
+# Cài đặt trong Cloudflare → Settings → Build:
 #   Build command:          bash scripts/cloudflare_build.sh
-#   Build output directory: build/web
-#   Biến môi trường:        SUPABASE_URL, SUPABASE_ANON_KEY
+#   Deploy command:         npx wrangler deploy (đọc wrangler.jsonc)
+#   Build variables:        SUPABASE_URL, SUPABASE_ANON_KEY
 #                           (lấy ở Supabase Dashboard → Project Settings → API)
 set -euo pipefail
 
