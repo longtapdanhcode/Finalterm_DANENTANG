@@ -1,0 +1,11 @@
+// Cấu hình Cloudflare Workers (Workers Builds chạy `npx wrangler deploy` sau
+// khi build). Bản web Flutter là trang tĩnh: chỉ phục vụ thư mục build/web do
+// scripts/cloudflare_build.sh tạo ra, không có mã Worker.
+{
+  "name": "finalterm-danentang",
+  "compatibility_date": "2026-11-01",
+  "assets": {
+    "directory": "./build/web",
+    "not_found_handling": "single-page-application"
+  }
+}
