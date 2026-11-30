@@ -244,6 +244,17 @@ flutter run                 # mobile / macOS (chế độ hiện trường)
 flutter run -d chrome       # bản web (trung tâm quản lý)
 ```
 
+### 5. Đưa bản web lên Cloudflare (Workers)
+
+Máy build của Cloudflare không có Flutter và repo không chứa `supabase_config.dart`, nên dùng script `scripts/cloudflare_build.sh` (tự tải Flutter, tạo file cấu hình từ biến môi trường rồi `flutter build web`). `wrangler.jsonc` cho `wrangler deploy` phục vụ thư mục `build/web`. Trong Workers → Settings → Builds:
+
+| Mục | Giá trị |
+|---|---|
+| Build command | `bash scripts/cloudflare_build.sh` |
+| Deploy command | `npx wrangler deploy` |
+| Root directory | `/` |
+| Build variables | `SUPABASE_URL`, `SUPABASE_ANON_KEY` |
+
 ## Lưu ý theo nền tảng
 
 - **iOS:**
