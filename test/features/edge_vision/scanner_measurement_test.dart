@@ -7,7 +7,9 @@ import 'package:flutter_test/flutter_test.dart';
 import 'package:mobile_scanner/mobile_scanner.dart';
 
 import 'package:field_inventory_edge_ai/features/damage_assessment/domain/entities/damage_enums.dart';
+import 'package:field_inventory_edge_ai/features/edge_vision/data/damage_evidence_renderer.dart';
 import 'package:field_inventory_edge_ai/features/edge_vision/data/repositories/tflite_vision_repository_impl.dart';
+import 'package:field_inventory_edge_ai/features/edge_vision/domain/entities/damage_mask.dart';
 import 'package:field_inventory_edge_ai/features/edge_vision/domain/entities/detection.dart';
 import 'package:field_inventory_edge_ai/features/edge_vision/domain/entities/vision_analysis.dart';
 import 'package:field_inventory_edge_ai/features/edge_vision/domain/repositories/scanner_repository.dart';
@@ -126,6 +128,10 @@ void main() {
       overrides: [
         visionAiRepositoryProvider.overrideWithValue(vision),
         scannerRepositoryProvider.overrideWithValue(_Camera()),
+        damageEvidenceRendererProvider.overrideWithValue(
+          (frame, detections) async =>
+              Uint8List.fromList([9, 9, detections.length]),
+        ),
       ],
     );
     addTearDown(c.dispose);
@@ -227,5 +233,62 @@ void main() {
 
     await notifier.resumeScanning();
     expect(c.read(scannerControllerProvider).measurement, isNull);
+  });
+
+  test('Khung quét có mask: tô vùng hư hỏng và tạo ảnh minh chứng', () async {
+    final masked = _water.withMask(
+      area: 0.01,
+      length: 0.1,
+      mask: DamageMask(
+        left: 40,
+        top: 48,
+        width: 2,
+        height: 1,
+        gridSize: 160,
+        bits: Uint8List.fromList([1, 1]),
+      ),
+    );
+    vision.next = VisionAnalysis(
+      detections: [masked],
+      frameWidth: 1000,
+      frameHeight: 1500,
+    );
+    c.read(scannerControllerProvider.notifier).onBarcodeScanned(capture());
+    await settle(c);
+    await Future<void>.delayed(Duration.zero);
+
+    final s = c.read(scannerControllerProvider);
+    expect(s.regions, [masked]);
+    expect(s.regionsFrameSize, const Size(1000, 1500));
+    expect(s.evidenceFrame, [9, 9, 1]);
+
+    await c.read(scannerControllerProvider.notifier).resumeScanning();
+    final after = c.read(scannerControllerProvider);
+    expect(after.regions, isEmpty);
+    expect(after.evidenceFrame, isNull);
+  });
+
+  test('Không có mask: không tạo ảnh minh chứng', () async {
+    vision.next = const VisionAnalysis(detections: [_water]);
+    c.read(scannerControllerProvider.notifier).onBarcodeScanned(capture());
+    await settle(c);
+    await Future<void>.delayed(Duration.zero);
+    final s = c.read(scannerControllerProvider);
+    expect(s.regions, [_water]);
+    expect(s.evidenceFrame, isNull);
+  });
+
+  test('Khung camera chưa quét được mã: cập nhật vùng tô', () async {
+    vision.next = const VisionAnalysis(
+      labels: ['Thấm nước (88%)'],
+      detections: [_water],
+    );
+    await c
+        .read(scannerControllerProvider.notifier)
+        .processCameraFrame(capture(barcodes: const []));
+    final s = c.read(scannerControllerProvider);
+    expect(s.regions, [_water]);
+    // Không báo kích thước khung thì lấy kích thước ảnh camera.
+    expect(s.regionsFrameSize, const Size(1000, 1500));
   });
 }

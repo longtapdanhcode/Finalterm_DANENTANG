@@ -1,5 +1,7 @@
 import 'package:flutter/foundation.dart';
 
+import 'damage_mask.dart';
+
 /// Một vùng mô hình phát hiện trong ảnh vào AI (ô vuông giữa khung quét).
 ///
 /// Toạ độ chuẩn hoá 0..1 theo cạnh ô vuông: (0, 0) là góc trên trái.
@@ -16,6 +18,7 @@ class Detection {
     this.maskCoefficients,
     this.maskArea,
     this.maskLength,
+    this.mask,
   });
 
   final int classIndex;
@@ -36,6 +39,9 @@ class Detection {
   /// Chiều dài ước tính của mask (dùng cho vết nứt), theo tỉ lệ cạnh ô ảnh.
   final double? maskLength;
 
+  /// Mask nhị phân trong khung (để tô lên màn Quét và ảnh minh chứng).
+  final DamageMask? mask;
+
   bool get hasMask => maskArea != null;
 
   double get left => cx - w / 2;
@@ -45,19 +51,23 @@ class Detection {
   double get area => w * h;
 
   /// Bản sao kèm số đo mask.
-  Detection withMask({required double area, required double length}) =>
-      Detection(
-        classIndex: classIndex,
-        label: label,
-        score: score,
-        cx: cx,
-        cy: cy,
-        w: w,
-        h: h,
-        maskCoefficients: maskCoefficients,
-        maskArea: area,
-        maskLength: length,
-      );
+  Detection withMask({
+    required double area,
+    required double length,
+    DamageMask? mask,
+  }) => Detection(
+    classIndex: classIndex,
+    label: label,
+    score: score,
+    cx: cx,
+    cy: cy,
+    w: w,
+    h: h,
+    maskCoefficients: maskCoefficients,
+    maskArea: area,
+    maskLength: length,
+    mask: mask,
+  );
 
   /// Tỉ lệ giao trên hợp (IoU) với [other].
   double iou(Detection other) {

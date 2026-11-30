@@ -3,6 +3,7 @@ import 'dart:typed_data';
 import 'package:flutter_test/flutter_test.dart';
 
 import 'package:field_inventory_edge_ai/features/edge_vision/domain/entities/detection.dart';
+import 'package:field_inventory_edge_ai/features/edge_vision/domain/mask_skeleton.dart';
 import 'package:field_inventory_edge_ai/features/edge_vision/domain/segmentation_mask.dart';
 import 'package:field_inventory_edge_ai/features/edge_vision/domain/yolo_box_decoder.dart';
 
@@ -61,8 +62,13 @@ void main() {
     final p = protos(x0: 2, x1: 6, y0: 3, y1: 5);
     final d = p.measure(box(0.5, 0.5, 1, 1))!;
     expect(d.maskArea, closeTo(8 / 100, 1e-9));
-    // 2 hàng, 4 cột => √(4 + 16) / 10
-    expect(d.maskLength, closeTo(0.4472, 1e-4));
+    // Dải 4×2 làm mảnh còn đường ngang ngắn hơn chiều dài dải.
+    expect(d.maskLength, greaterThan(0));
+    expect(d.maskLength, lessThanOrEqualTo(0.4));
+    // Mask gắn kèm để tô: đúng 8 điểm, nằm trong khung.
+    expect(d.mask!.pixelCount, 8);
+    expect(d.mask!.contains(2, 3), isTrue);
+    expect(d.mask!.contains(6, 3), isFalse);
   });
 
   test('Mask bị cắt theo khung phát hiện', () {
@@ -123,5 +129,56 @@ void main() {
     expect(d, hasLength(2));
     expect(d.first.maskCoefficients, [3.0, 4.0]);
     expect(d.last.maskCoefficients, [1.0, 2.0]);
+  });
+
+  group('Đường xương vết nứt', () {
+    Uint8List grid(List<String> rows) => Uint8List.fromList([
+      for (final r in rows)
+        for (final c in r.split('')) c == '#' ? 1 : 0,
+    ]);
+
+    test('Đường thẳng mảnh: dài đúng số điểm - 1', () {
+      final bits = grid(['..........', '.########.', '..........']);
+      final s = thinMask(bits, 10, 3);
+      expect(skeletonLength(s, 10, 3), 7);
+    });
+
+    test('Đường chéo tính √2 mỗi bước', () {
+      final bits = grid(['#....', '.#...', '..#..', '...#.', '....#']);
+      final s = thinMask(bits, 5, 5);
+      expect(skeletonLength(s, 5, 5), closeTo(4 * 1.41421356, 1e-6));
+    });
+
+    test('Dải dày 3 điểm làm mảnh còn một đường giữa', () {
+      final bits = grid([
+        '............',
+        '.##########.',
+        '.##########.',
+        '.##########.',
+        '............',
+      ]);
+      final s = thinMask(bits, 12, 5);
+      final length = skeletonLength(s, 12, 5);
+      // Đường giữa dài ~8 điểm, xa nhỏ hơn tổng số điểm (30).
+      expect(length, inInclusiveRange(6, 10));
+    });
+
+    test('Vết nứt zig-zag dài hơn đường chéo khung', () {
+      // Đi ngang 8, xuống 4, ngang lại 8: đường chéo khung ≈ √(9² + 5²) ≈ 10.3.
+      final bits = grid([
+        '#########',
+        '........#',
+        '........#',
+        '........#',
+        '#########',
+      ]);
+      final s = thinMask(bits, 9, 5);
+      expect(skeletonLength(s, 9, 5), greaterThan(18));
+    });
+
+    test('Một điểm lẻ dài 1, mask rỗng dài 0', () {
+      expect(skeletonLength(grid(['.#.']), 3, 1), 1);
+      expect(skeletonLength(grid(['...']), 3, 1), 0);
+    });
   });
 }
