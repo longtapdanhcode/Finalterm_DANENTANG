@@ -209,8 +209,14 @@ class ScannerController extends _$ScannerController {
   /// "The scanner was already started". Xếp hàng các lệnh để tránh chồng nhau.
   Future<void> _cameraQueue = Future<void>.value();
 
+  ///
+  /// Provider có thể bị huỷ trong lúc chờ (rời màn Quét ngay sau khi mở), nên
+  /// lệnh đến lượt khi đã huỷ thì bỏ qua (BUG-10).
   Future<void> _enqueueCamera(Future<void> Function() operation) {
-    final next = _cameraQueue.then((_) => operation());
+    final next = _cameraQueue.then((_) async {
+      if (!ref.mounted) return;
+      await operation();
+    });
     _cameraQueue = next.catchError((Object _) {});
     return next;
   }
@@ -230,6 +236,7 @@ class ScannerController extends _$ScannerController {
     } catch (e) {
       debugPrint('[ScannerController] Error loading AI model: $e');
     }
+    if (!ref.mounted) return;
     state = state.copyWith(
       ai: state.ai.copyWith(
         modelStatus: _visionAiRepo.modelStatus,
@@ -240,6 +247,7 @@ class ScannerController extends _$ScannerController {
 
     // 2. Kiểm tra và xin cấp quyền Camera
     final status = await Permission.camera.status;
+    if (!ref.mounted) return;
     if (status.isGranted) {
       await startCamera();
     } else if (status.isPermanentlyDenied) {
@@ -257,6 +265,7 @@ class ScannerController extends _$ScannerController {
     state = state.copyWith(status: ScannerStatus.requestingPermission);
 
     final status = await Permission.camera.request();
+    if (!ref.mounted) return;
     if (status.isGranted) {
       await startCamera();
     } else if (status.isPermanentlyDenied) {
@@ -281,12 +290,14 @@ class ScannerController extends _$ScannerController {
   Future<void> startCamera() => _enqueueCamera(() async {
     try {
       await _repository.start();
+      if (!ref.mounted) return;
       state = state.copyWith(
         status: ScannerStatus.scanning,
         errorMessage: null,
       );
     } catch (e) {
       debugPrint('[ScannerController] Lỗi khi start camera: $e');
+      if (!ref.mounted) return;
       state = state.copyWith(
         status: ScannerStatus.error,
         errorMessage: 'Không thể khởi động camera: $e',
@@ -298,6 +309,7 @@ class ScannerController extends _$ScannerController {
   Future<void> stopCamera() => _enqueueCamera(() async {
     try {
       await _repository.stop();
+      if (!ref.mounted) return;
       if (state.status == ScannerStatus.scanning) {
         state = state.copyWith(status: ScannerStatus.paused);
       }
@@ -313,6 +325,7 @@ class ScannerController extends _$ScannerController {
       await _enqueueCamera(() async {
         try {
           await _repository.stop();
+          if (!ref.mounted) return;
           state = state.copyWith(status: ScannerStatus.paused);
           debugPrint('[ScannerController] App inactive: Camera đã dừng.');
         } catch (e) {
@@ -327,6 +340,7 @@ class ScannerController extends _$ScannerController {
     if (state.status == ScannerStatus.permissionDenied ||
         state.status == ScannerStatus.permissionPermanentlyDenied) {
       final status = await Permission.camera.status;
+      if (!ref.mounted) return;
       if (status.isGranted) {
         await startCamera();
         return;
