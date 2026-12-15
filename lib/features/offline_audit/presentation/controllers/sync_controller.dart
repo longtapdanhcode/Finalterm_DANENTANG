@@ -1,6 +1,7 @@
 import 'package:flutter/foundation.dart';
 import 'package:riverpod_annotation/riverpod_annotation.dart';
 
+import '../../data/cloud_record_restorer.dart';
 import '../../data/repositories/isar_audit_repository_impl.dart';
 import '../../data/repositories/supabase_sync_repository_impl.dart';
 
@@ -18,6 +19,27 @@ class SyncController extends _$SyncController {
     // Trạng thái ban đầu: idle
   }
 
+  bool _restored = false;
+
+  /// Lần đồng bộ đầu tiên trong phiên: tải về các phiếu của tài khoản đang có
+  /// trên đám mây mà máy chưa có (cài lại app, đổi máy). Lỗi thì bỏ qua để
+  /// lần sau thử lại, không chặn việc đẩy phiếu lên.
+  Future<void> _restoreFromCloud() async {
+    if (_restored) return;
+    try {
+      final added = await ref
+          .read(cloudRecordRestorerProvider)
+          .restoreOwnRecords();
+      if (added == null) return; // chưa đăng nhập: thử lại lần sau
+      _restored = true;
+      if (added > 0) {
+        debugPrint('[SyncController] Đã tải lại $added phiếu từ đám mây.');
+      }
+    } catch (e) {
+      debugPrint('[SyncController] Chưa tải lại được phiếu từ đám mây: $e');
+    }
+  }
+
   /// Đồng bộ tất cả bản ghi chưa được đồng bộ (`isSynced == false`) lên Supabase.
   ///
   /// Trả về số lượng bản ghi đã đồng bộ thành công.
@@ -26,6 +48,7 @@ class SyncController extends _$SyncController {
   /// (tự đồng bộ trên mạng di động khi bật "Chỉ tải ảnh qua Wi-Fi").
   Future<int> syncAll({bool skipRecordsWithPhotos = false}) async {
     state = const AsyncLoading();
+    await _restoreFromCloud();
 
     try {
       final auditRepo = ref.read(isarAuditRepositoryProvider);

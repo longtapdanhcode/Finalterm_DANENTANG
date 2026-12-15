@@ -43,36 +43,39 @@ List<AuditRecordModel> cloudRowsToRecords(List<Map<String, dynamic>> rows) {
   final cloud = rows.map(CloudAuditRecordModel.fromJson).toList()
     ..sort((a, b) => a.timestamp.compareTo(b.timestamp));
   final records = [
-    for (var i = 0; i < cloud.length; i++)
-      () {
-        final c = cloud[i];
-        return AuditRecordModel(i + 1)
-          ..scanCode = c.scanCode
-          ..aiDetectedLabel = c.aiDetectedLabel
-          ..assetName = c.assetName
-          ..quantity = c.quantity
-          ..area = c.area
-          ..location = c.location
-          ..condition = c.condition
-          ..notes = c.notes
-          ..signerName = c.signerName
-          ..signerRole = c.signerRole
-          // Phiếu cũ trước khi lưu đường dẫn chữ ký vẫn là phiếu đã ký.
-          ..signatureUrl = (c.signatureUrl?.isNotEmpty ?? false)
-              ? c.signatureUrl
-              : 'cloud:${c.id}'
-          ..photoFiles = c.photoUrls.isEmpty ? null : c.photoUrls
-          ..damageAssessmentJson = c.damageAssessment == null
-              ? null
-              : jsonEncode(c.damageAssessment)
-          ..estimatedCost = c.estimatedCost
-          ..damageIndex = c.damageIndex
-          ..timestamp = DateTime.tryParse(c.timestamp)?.toLocal()
-          ..isSynced = true;
-      }(),
+    for (var i = 0; i < cloud.length; i++) cloudToAuditRecord(cloud[i], i + 1),
   ];
   return records.reversed.toList();
 }
+
+/// Đổi một phiếu trên đám mây sang [AuditRecordModel] với mã [id] trên máy.
+///
+/// Phiếu trên đám mây luôn đã ký, nên có `signatureUrl` thay cho byte chữ ký;
+/// ảnh minh chứng là đường dẫn công khai.
+AuditRecordModel cloudToAuditRecord(CloudAuditRecordModel c, int id) =>
+    AuditRecordModel(id)
+      ..scanCode = c.scanCode
+      ..aiDetectedLabel = c.aiDetectedLabel
+      ..assetName = c.assetName
+      ..quantity = c.quantity
+      ..area = c.area
+      ..location = c.location
+      ..condition = c.condition
+      ..notes = c.notes
+      ..signerName = c.signerName
+      ..signerRole = c.signerRole
+      // Phiếu cũ trước khi lưu đường dẫn chữ ký vẫn là phiếu đã ký.
+      ..signatureUrl = (c.signatureUrl?.isNotEmpty ?? false)
+          ? c.signatureUrl
+          : 'cloud:${c.id}'
+      ..photoFiles = c.photoUrls.isEmpty ? null : c.photoUrls
+      ..damageAssessmentJson = c.damageAssessment == null
+          ? null
+          : jsonEncode(c.damageAssessment)
+      ..estimatedCost = c.estimatedCost
+      ..damageIndex = c.damageIndex
+      ..timestamp = DateTime.tryParse(c.timestamp)?.toLocal()
+      ..isSynced = true;
 
 /// Ảnh minh chứng / chữ ký của bản web: tên ảnh là đường dẫn công khai trên
 /// Supabase Storage, tải về khi cần (PDF, xem phiếu) và giữ trong bộ nhớ.

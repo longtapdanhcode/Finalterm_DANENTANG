@@ -2,6 +2,7 @@ import 'dart:typed_data';
 
 import 'package:image/image.dart' as img;
 
+import 'package:field_inventory_edge_ai/features/offline_audit/data/cloud_record_restorer.dart';
 import 'package:field_inventory_edge_ai/features/offline_audit/data/evidence_photo_store.dart';
 
 /// Kho ảnh minh chứng trong bộ nhớ, dùng cho test (không cần hệ tệp thật).
@@ -42,4 +43,15 @@ Uint8List sampleJpeg({int size = 64}) {
   final image = img.Image(width: size, height: size);
   img.fill(image, color: img.ColorRgb8(30, 140, 120));
   return Uint8List.fromList(img.encodeJpg(image));
+}
+
+/// Không tải phiếu nào từ đám mây (test không có Supabase).
+class NoopCloudRecordRestorer implements CloudRecordRestorer {
+  int calls = 0;
+
+  @override
+  Future<int?> restoreOwnRecords() async {
+    calls++;
+    return 0;
+  }
 }
