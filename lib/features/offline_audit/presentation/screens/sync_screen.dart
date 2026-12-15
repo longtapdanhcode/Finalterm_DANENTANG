@@ -19,6 +19,7 @@ import '../audit_actions.dart';
 import 'package:field_inventory_edge_ai/features/asset_catalog/presentation/controllers/asset_catalog_providers.dart';
 
 import '../../data/sync_settings_store.dart';
+import 'record_detail_screen.dart';
 import '../controllers/audit_records_provider.dart';
 import '../controllers/auto_sync_controller.dart';
 import '../controllers/sync_controller.dart';
@@ -146,81 +147,84 @@ class _SyncScreenState extends ConsumerState<SyncScreen> {
               ),
             ),
           for (final r in rows.take(6))
-            Container(
-              margin: const EdgeInsets.symmetric(horizontal: 24),
-              padding: const EdgeInsets.symmetric(vertical: 16),
-              decoration: const BoxDecoration(
-                border: Border(bottom: BorderSide(color: FlColors.border)),
-              ),
-              child: Row(
-                children: [
-                  Expanded(
-                    flex: 3,
-                    child: Column(
-                      crossAxisAlignment: CrossAxisAlignment.start,
-                      children: [
-                        Text(
-                          auditCode(r),
-                          style: const TextStyle(
-                            fontSize: 13,
-                            fontWeight: FontWeight.w700,
+            InkWell(
+              onTap: () => openAuditRecord(context, r),
+              child: Container(
+                margin: const EdgeInsets.symmetric(horizontal: 24),
+                padding: const EdgeInsets.symmetric(vertical: 16),
+                decoration: const BoxDecoration(
+                  border: Border(bottom: BorderSide(color: FlColors.border)),
+                ),
+                child: Row(
+                  children: [
+                    Expanded(
+                      flex: 3,
+                      child: Column(
+                        crossAxisAlignment: CrossAxisAlignment.start,
+                        children: [
+                          Text(
+                            auditCode(r),
+                            style: const TextStyle(
+                              fontSize: 13,
+                              fontWeight: FontWeight.w700,
+                            ),
                           ),
-                        ),
-                        const Gap(4),
-                        Text(
-                          r.isSynced ? 'Trên đám mây' : 'Đã lưu trên máy',
-                          style: const TextStyle(
-                            fontSize: 10,
-                            color: FlColors.muted,
+                          const Gap(4),
+                          Text(
+                            r.isSynced ? 'Trên đám mây' : 'Đã lưu trên máy',
+                            style: const TextStyle(
+                              fontSize: 10,
+                              color: FlColors.muted,
+                            ),
                           ),
-                        ),
-                      ],
-                    ),
-                  ),
-                  Expanded(
-                    flex: 4,
-                    child: Text(
-                      _dataSummary(r),
-                      style: const TextStyle(
-                        fontSize: 12,
-                        color: FlColors.muted,
+                        ],
                       ),
                     ),
-                  ),
-                  Expanded(
-                    flex: 3,
-                    child: Align(
-                      alignment: Alignment.centerLeft,
-                      child: r.isSynced
-                          ? const StatusPill(label: 'Đã đồng bộ')
-                          : syncState.hasError
-                          ? const StatusPill(
-                              label: 'Lỗi kết nối',
-                              tone: FlTone.danger,
-                            )
-                          : const StatusPill(label: 'Sẵn sàng'),
+                    Expanded(
+                      flex: 4,
+                      child: Text(
+                        _dataSummary(r),
+                        style: const TextStyle(
+                          fontSize: 12,
+                          color: FlColors.muted,
+                        ),
+                      ),
                     ),
-                  ),
-                  Expanded(
-                    flex: 2,
-                    child: r.isSynced
-                        ? const SizedBox()
-                        : Align(
-                            alignment: Alignment.centerLeft,
-                            child: TextButton(
-                              onPressed: syncState.isLoading
-                                  ? null
-                                  : () => triggerSync(context, ref),
-                              child: Text(
-                                syncState.hasError ? 'Thử lại' : 'Đồng bộ',
-                                style: const TextStyle(
-                                  fontWeight: FontWeight.w700,
+                    Expanded(
+                      flex: 3,
+                      child: Align(
+                        alignment: Alignment.centerLeft,
+                        child: r.isSynced
+                            ? const StatusPill(label: 'Đã đồng bộ')
+                            : syncState.hasError
+                            ? const StatusPill(
+                                label: 'Lỗi kết nối',
+                                tone: FlTone.danger,
+                              )
+                            : const StatusPill(label: 'Sẵn sàng'),
+                      ),
+                    ),
+                    Expanded(
+                      flex: 2,
+                      child: r.isSynced
+                          ? const SizedBox()
+                          : Align(
+                              alignment: Alignment.centerLeft,
+                              child: TextButton(
+                                onPressed: syncState.isLoading
+                                    ? null
+                                    : () => triggerSync(context, ref),
+                                child: Text(
+                                  syncState.hasError ? 'Thử lại' : 'Đồng bộ',
+                                  style: const TextStyle(
+                                    fontWeight: FontWeight.w700,
+                                  ),
                                 ),
                               ),
                             ),
-                          ),
-                  ),
-                ],
+                    ),
+                  ],
+                ),
               ),
             ),
           const Gap(16),

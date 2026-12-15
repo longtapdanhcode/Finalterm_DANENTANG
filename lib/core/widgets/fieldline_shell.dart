@@ -44,6 +44,7 @@ const _fieldItems = [
     '/audit-form',
     matches: ['/signature'],
   ),
+  _NavItem('Phiếu đã lập', Icons.fact_check_outlined, '/records'),
   _NavItem('Báo cáo', Icons.bar_chart_rounded, '/reports'),
   _NavItem('Đồng bộ dữ liệu', Icons.sync_rounded, '/sync'),
 ];
@@ -62,7 +63,7 @@ const _mobileItems = [
     'Phiếu',
     Icons.view_list_rounded,
     '/reports',
-    matches: ['/audit-form', '/signature', '/sync'],
+    matches: ['/audit-form', '/signature', '/sync', '/records'],
   ),
 ];
 
@@ -72,6 +73,7 @@ const _pageTitles = {
   '/audit-form': 'Lập phiếu đánh giá',
   '/signature': 'Ký xác nhận phiếu',
   '/reports': 'Báo cáo khảo sát',
+  '/records': 'Phiếu đã lập',
   '/sync': 'Đồng bộ dữ liệu',
   '/locations': 'Địa điểm',
   '/repair-rates': 'Bảng đơn giá sửa chữa',
