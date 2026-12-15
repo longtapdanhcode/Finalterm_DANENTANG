@@ -89,6 +89,14 @@ class AiDiagnostics {
   );
 }
 
+/// Ảnh chụp bằng nút "Chụp" ở màn Quét.
+class CapturedShot {
+  const CapturedShot({required this.photo, this.measurement});
+
+  final Uint8List photo;
+  final FrameMeasurement? measurement;
+}
+
 class ScannerUiState {
   final ScannerStatus status;
   final bool isTorchOn;
@@ -360,6 +368,41 @@ class ScannerController extends _$ScannerController {
   /// Khung gần nhất AI thấy hư hỏng (dùng khi không quét được thẻ QR).
   VisionAnalysis? _lastDamageAnalysis;
 
+  /// Ảnh của khung gần nhất AI đã phân tích, kèm kết quả của chính khung đó
+  /// (để nút Chụp lấy ảnh minh chứng khi không quét được mã).
+  Uint8List? _lastFrame;
+  VisionAnalysis? _lastFrameAnalysis;
+
+  /// Chụp khung hình hiện tại làm ảnh minh chứng (nút "Chụp"), dùng cả khi AI
+  /// không nhận ra hư hỏng hay không quét được thẻ QR.
+  ///
+  /// Có vùng AI khoanh thì ảnh được tô mask; số đo lấy từ khung đo thẻ QR nếu
+  /// đã quét được mã, không thì chỉ mang loại hư hỏng (số đo để nhập tay).
+  /// `null` khi camera chưa gửi khung hình nào.
+  Future<CapturedShot?> captureShot() async {
+    if (state.status == ScannerStatus.success && state.successFrame != null) {
+      return CapturedShot(
+        photo: state.evidenceFrame ?? state.successFrame!,
+        measurement: state.measurement,
+      );
+    }
+    final frame = _lastFrame;
+    if (frame == null || frame.isEmpty) return null;
+    final detections = _lastFrameAnalysis?.detections ?? const <Detection>[];
+    var photo = frame;
+    if (detections.any((d) => d.mask != null)) {
+      photo = await _renderEvidence(frame, detections) ?? frame;
+    }
+    if (!ref.mounted) return null;
+    final m = detections.isEmpty
+        ? null
+        : _measurer.measure(detections: detections, frameShortSidePx: 0);
+    return CapturedShot(
+      photo: photo,
+      measurement: m == null || m.isEmpty ? null : m,
+    );
+  }
+
   /// Không có thẻ QR làm thước đo: vẫn chuyển các loại hư hỏng AI vừa thấy
   /// sang phiếu, số đo để 0 cho kiểm tra viên nhập tay. `null` khi AI không
   /// thấy hư hỏng nào.
@@ -434,6 +477,8 @@ class ScannerController extends _$ScannerController {
       final analysis = await run;
       // Đã rời màn Quét trong lúc AI xử lý khung này.
       if (!ref.mounted) return analysis;
+      _lastFrame = imageBytes;
+      _lastFrameAnalysis = analysis;
       final objects = analysis.labels;
       final ai = state.ai.copyWith(
         framesAnalyzed: state.ai.framesAnalyzed + 1,

@@ -1,0 +1,28 @@
+@startuml
+!include _style.iuml
+autonumber
+actor "Người dùng" as U
+participant "ReportsScreen" as RS
+participant "auditRecordsProvider" as AP
+participant "reportRepairCostProvider" as CP
+participant "RepairCostSummary" as SUM
+participant "ReportPreviewScreen" as PV
+participant "PdfReportGenerator" as PDF
+participant "printing" as PR
+U -> RS : Chọn tháng
+RS -> AP : watch (Isar stream / Supabase mỗi phút)
+AP --> RS : phiếu
+RS -> CP : phiếu đã ký trong kỳ
+CP -> SUM : fromRecords(records)
+SUM -> SUM : phiếu mới nhất mỗi scanCode,\nbyBuilding, byRoom, costByType, facilityScore
+SUM --> RS : RepairCostCard + danh sách
+U -> RS : Xem trước PDF
+RS -> PV : push('/reports/preview')
+PV -> PDF : generateAuditReport(records, kỳ, workspace)
+PDF -> SUM : fromRecords()
+PDF -> PDF : _costSection: số liệu, bảng tòa nhà,\n≤ 30 bề mặt ưu tiên, ghi chú giá minh hoạ
+PDF -> PDF : chi tiết phiếu: chất liệu, diện tích,\như hỏng, chi phí, chữ ký, ảnh
+PDF --> PV : Uint8List (A4, font Unicode)
+PV -> PR : PdfPreview / Printing.sharePdf
+PR --> U : Xem nhiều trang, chia sẻ, in
+@enduml

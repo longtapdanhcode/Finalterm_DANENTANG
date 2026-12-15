@@ -1,0 +1,46 @@
+@startuml
+!include _style.iuml
+skinparam componentStyle rectangle
+top to bottom direction
+skinparam nodesep 30
+skinparam ranksep 50
+rectangle "Tầng trình bày (presentation) – dùng chung cho app hiện trường và bản web" as PRES {
+  [Màn Quét\nScannerScreen] as SS
+  [Phiếu đánh giá\nAuditFormScreen] as AF
+  [Ký xác nhận\nSignatureScreen] as SG
+  [Tổng quan · Báo cáo\nRepairCostCard] as DR
+  [Đơn giá sửa chữa\nRepairRatesScreen] as RR
+  [Đồng bộ · Xung đột\nSyncScreen] as SY
+}
+rectangle "Trạng thái (Riverpod providers, controllers)" as STATE {
+  [ScannerController] as SC
+  [AuditFormController\nSurfaceAssessmentDraft] as FC
+  [Sync / AutoSyncController] as SYC
+  [repairRateTableProvider\nrepairCostSummaryProvider] as RP
+}
+rectangle "Tầng miền (domain) – Dart thuần, kiểm thử bằng dữ liệu giả" as DOM {
+  [decodeYoloBoxes\nMaskPrototypes] as YO
+  [DamageMeasurer] as DM
+  [DamageCalculator] as DC
+  [RepairCostSummary] as RCS
+  [asset_merge (đối chiếu 3 bên)] as MG
+}
+rectangle "Tầng dữ liệu (data) – repository" as DATA {
+  [TfliteVisionRepositoryImpl\ndamage_segmentation_native] as TV
+  [IsarAuditRepositoryImpl\nAssetCatalogRepositoryImpl] as IA
+  [SupabaseSyncRepositoryImpl] as SR
+  [RepairRateRepository] as RPR
+  [PdfReportGenerator] as PDF
+}
+rectangle "Nền tảng và dịch vụ" as PLAT {
+  [mobile_scanner\n(bản vá cục bộ)] as MS
+  [tflite_flutter\nGPU Metal / CPU] as TF
+  database "Isar\n(trên thiết bị)" as ISAR
+  cloud "Supabase\nAuth · PostgreSQL + RLS · Storage" as SB
+}
+PRES -down-> STATE : gọi / theo dõi
+STATE -down-> DATA : repository
+STATE -right-> DOM : nghiệp vụ
+DATA -right-> DOM : dùng thực thể
+DATA -down-> PLAT : plugin / SDK
+@enduml

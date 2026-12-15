@@ -1,0 +1,139 @@
+@startuml
+!include _style.iuml
+hide empty members
+skinparam linetype ortho
+package "damage_assessment / domain" {
+  enum DamageType {
+    crack (vet_nut, m)
+    waterMold (tham_moc, m²)
+    peelingPaint (bong_son, m²)
+    rust (gi_set, m²)
+  }
+  enum DamageSeverity {
+    light
+    moderate
+    severe
+  }
+  enum SurfaceMaterial {
+    paintedWall
+    concrete
+    tile
+    metal
+    wood
+  }
+  enum MeasurementSource {
+    ai
+    edited
+    manual
+  }
+  class MarkerScale {
+    +cmPerPixel: double
+    +markerSidePx: double
+    +{static} minMarkerSidePx = 40
+    +{static} fromCorners(corners, markerCm): MarkerScale?
+  }
+  class DamageMeasurer {
+    +cropFraction: double
+    +damageTypeByClass: Map<int, DamageType>
+    +blobFill: double = π/4
+    +measure(detections, frameShortSidePx, scale): FrameMeasurement
+  }
+  class FrameMeasurement {
+    +measurements: List<DamageMeasurement>
+    +scale: MarkerScale?
+    +capturedAreaM2: double?
+    +ignoredDetections: int
+  }
+  class DamageMeasurement {
+    +type: DamageType
+    +quantity: double
+    +source: MeasurementSource
+  }
+  class AssessmentConfig {
+    +moderateFrom = 5
+    +severeFrom = 20
+    +fullSurfaceFrom = 40
+    +crackFullDensity = 2.0
+  }
+  class DamageCalculator {
+    +rates: RepairRateTable
+    +config: AssessmentConfig
+    +assess(material, surfaceAreaM2, measurements): SurfaceAssessment
+    +damageIndexFor(type, measured, surfaceArea): double
+    +severityFor(index): DamageSeverity
+  }
+  class SurfaceAssessment {
+    +material: SurfaceMaterial
+    +surfaceAreaM2: double
+    +measurements: List<DamageMeasurement>
+    +items: List<AssessedDamage>
+    +totalCost: double
+    +damageIndex: double
+    +conditionScore: double
+    +worstSeverity: DamageSeverity?
+    +toJson() / fromJson()
+  }
+  class AssessedDamage {
+    +type: DamageType
+    +measuredQuantity: double
+    +regionCount: int
+    +damageIndex: double
+    +severity: DamageSeverity
+    +billedQuantity: double
+    +fullSurface: bool
+    +unitPrice: double?
+    +estimatedCost: double?
+    +method: String
+    +isSampleRate: bool
+  }
+  class RepairRate {
+    +material: SurfaceMaterial?
+    +damageType: DamageType
+    +severity: DamageSeverity
+    +unitPrice: double
+    +method: String
+    +isSample: bool
+  }
+  class RepairRateTable {
+    +rates: List<RepairRate>
+    +source: RepairRateSource
+    +fetchedAt: DateTime?
+    +lookup(material, type, severity): RepairRate?
+  }
+  class RepairCostSummary {
+    +surfaces: List<AssessedSurface>
+    +totalCost: double
+    +facilityScore: double?
+    +byBuilding: List<CostGroup>
+    +byRoom: List<CostGroup>
+    +costByType: Map<DamageType, double>
+    +{static} fromRecords(records)
+  }
+  class AssessedSurface {
+    +record: AuditRecordModel
+    +assessment: SurfaceAssessment
+    +score: double
+    +worst: DamageSeverity?
+  }
+  class CostGroup {
+    +name: String
+    +building: String?
+    +surfaces: int
+    +cost: double
+    +averageScore: double
+    +worst: DamageSeverity?
+  }
+}
+DamageMeasurer ..> MarkerScale
+DamageMeasurer ..> FrameMeasurement : tạo
+FrameMeasurement "1" *-- "0..*" DamageMeasurement
+DamageCalculator --> AssessmentConfig
+DamageCalculator --> RepairRateTable
+DamageCalculator ..> SurfaceAssessment : tạo
+SurfaceAssessment "1" *-- "0..*" AssessedDamage
+SurfaceAssessment o-- "0..*" DamageMeasurement
+RepairRateTable "1" *-- "0..*" RepairRate
+RepairCostSummary "1" *-- "0..*" AssessedSurface
+RepairCostSummary ..> CostGroup
+AssessedSurface --> SurfaceAssessment
+@enduml

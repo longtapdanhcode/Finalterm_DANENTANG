@@ -1,0 +1,71 @@
+@startuml
+!include _style.iuml
+hide circle
+skinparam linetype ortho
+entity "auth.users" as U {
+  * id : uuid <<PK>>
+  --
+  email : text
+}
+entity "profiles" as P {
+  * id : uuid <<PK, FK → auth.users>>
+  --
+  full_name : text
+  role : text ('admin' | 'auditor')
+  created_at : timestamptz
+}
+entity "assets" as A {
+  * code : text <<PK>>
+  --
+  name : text
+  category : text (chất liệu)
+  area : text (tòa nhà)
+  location : text (phòng)
+  quantity : integer
+  surface_area_m2 : numeric(10,2)
+  status : text
+  last_audit_at : timestamptz
+  updated_at, created_at : timestamptz
+}
+entity "audit_records" as R {
+  * id : uuid <<PK>>
+  --
+  scan_code : text (= assets.code)
+  asset_name, area, location : text
+  condition, notes : text
+  quantity : integer
+  timestamp : timestamptz
+  signature_url : text
+  signer_name, signer_role : text
+  photo_urls : text[]
+  damage_assessment : jsonb
+  estimated_cost : numeric(14,0)
+  damage_index : numeric(5,2)
+  created_by : uuid <<FK → auth.users>>
+}
+entity "repair_cost_rates" as C {
+  * id : uuid <<PK>>
+  --
+  material : text (null = mọi chất liệu)
+  damage_type : text
+  severity : text
+  unit : text ('m' | 'm2')
+  unit_price : numeric(14,0)
+  method : text
+  is_sample : boolean
+  updated_at : timestamptz
+  --
+  UNIQUE NULLS NOT DISTINCT
+  (material, damage_type, severity)
+}
+entity "storage: signatures, evidence" as S {
+  * tên tệp
+  --
+  sig_<ms>.png / ev_<ms>_<size>.jpg
+}
+U ||--|| P
+U ||--o{ R : tạo (created_by)
+A ||..o{ R : scan_code (liên kết nghiệp vụ)
+R }o..o{ S : signature_url, photo_urls
+C }o..o{ R : đơn giá chụp vào damage_assessment
+@enduml

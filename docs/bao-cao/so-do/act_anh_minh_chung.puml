@@ -1,0 +1,40 @@
+@startuml
+!include _style.iuml
+|Kiểm tra viên|
+start
+:Thêm ảnh từ camera
+hoặc thư viện;
+|Ứng dụng|
+:image_picker giới hạn rộng 1.600 px,
+chất lượng 75; lưu tệp vào thư mục ứng dụng;
+|Kiểm tra viên|
+:Chạm vào ảnh đã đính kèm;
+|Ứng dụng|
+if (Nền tảng hỗ trợ (Android/iOS)?) then (không)
+  :Chỉ xem ảnh;
+  stop
+endif
+:Mở hộp thoại "Vùng hư hỏng",
+hiện ảnh và thanh tiến trình;
+fork
+  :Isolate: đọc hướng ảnh (EXIF);
+  :Thu cạnh dài về 640, đệm cạnh ngắn;
+  :Chạy V3 trên CPU 4 luồng;
+  :Lọc điểm ≥ 0,30, NMS IoU 0,50,
+  tối đa 20 vùng;
+  :Dựng mặt nạ, bù phần đệm,
+  tô màu lên ảnh xem trước;
+end fork
+if (Lỗi đọc ảnh?) then (có)
+  :Báo không phân tích được;
+elseif (Không có vùng?) then (đúng)
+  :Báo AI chưa phát hiện vùng hư hỏng;
+else (có vùng)
+  :Hiện ảnh đã tô và điểm tin cậy
+  cao nhất của từng lớp;
+endif
+|Kiểm tra viên|
+:Đối chiếu với hiện trạng, đóng hộp thoại;
+note right: Ảnh gốc vẫn được lưu\nvào phiếu và PDF
+stop
+@enduml

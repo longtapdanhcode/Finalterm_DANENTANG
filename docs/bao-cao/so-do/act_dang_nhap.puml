@@ -1,0 +1,49 @@
+@startuml
+!include _style.iuml
+|Người dùng|
+start
+:Mở ứng dụng;
+|Ứng dụng|
+:GoRouter đọc currentUser
+từ phiên Supabase lưu trên máy;
+if (Đã có phiên hợp lệ?) then (có)
+  :Vào thẳng Tổng quan
+  (kể cả khi ngoại tuyến);
+  stop
+else (không)
+  :Chuyển tới /login;
+endif
+|Người dùng|
+if (Có tài khoản?) then (có)
+  :Nhập email, mật khẩu;
+else (chưa)
+  :Mở /register, nhập họ tên,
+  email, mật khẩu, nhập lại mật khẩu;
+  |Ứng dụng|
+  if (Mật khẩu nhập lại khớp?) then (không)
+    :Báo lỗi, không gửi;
+    stop
+  endif
+endif
+|Supabase Auth|
+:Xác thực / tạo tài khoản;
+if (Thành công?) then (không)
+  |Ứng dụng|
+  :describeAuthError dịch lỗi
+  sang tiếng Việt;
+  stop
+else (có)
+  if (Cần xác nhận email?) then (có)
+    |Ứng dụng|
+    :Báo đã gửi thư xác nhận;
+    stop
+  else (không)
+    :Trigger handle_new_user
+    tạo dòng profiles (role = auditor);
+  endif
+endif
+|Ứng dụng|
+:watchUser phát AppUser mới,
+router làm mới và chuyển về /;
+stop
+@enduml

@@ -1,0 +1,56 @@
+@startuml
+!include _style.iuml
+|Kiểm tra viên|
+start
+|Ứng dụng|
+:Mở phiếu với mã quét được;
+:Tra bề mặt trong danh mục theo mã;
+if (Có trong danh mục?) then (có)
+  :Điền tên, tòa nhà, phòng;
+  :Gợi ý chất liệu theo category
+  và diện tích bề mặt;
+else (không)
+  :Gợi ý diện tích từ
+  vùng AI nhìn thấy;
+endif
+:Nạp các vùng hư hỏng
+từ kết quả đo (nguồn: AI);
+|Kiểm tra viên|
+repeat
+  :Chọn chất liệu, kiểm tra diện tích;
+  :Sửa số đo, thêm hoặc xoá vùng
+  (nguồn: đã sửa / nhập tay);
+  |Ứng dụng|
+  :DamageCalculator tính chỉ số,
+  mức độ, khối lượng tính tiền, chi phí;
+  :Đề xuất tình trạng theo mức nặng nhất;
+  |Kiểm tra viên|
+repeat while (Còn chỉnh?) is (có)
+->xong;
+:Thêm ghi chú, ảnh minh chứng (tối đa 3);
+if (Lưu nháp hay ký?) then (lưu nháp)
+  |Ứng dụng|
+  :Lưu vào Isar, chưa có chữ ký
+  (không đồng bộ, không vào báo cáo);
+  stop
+else (ký)
+  |Ứng dụng|
+  :Kiểm tra dữ liệu đánh giá hợp lệ
+  (diện tích > 0, số đo không âm);
+  if (Hợp lệ?) then (không)
+    :Báo lỗi tại mục Đánh giá bề mặt;
+    stop
+  endif
+  |Kiểm tra viên|
+  :Nhập họ tên, vai trò, ký trên canvas;
+  |Ứng dụng|
+  :applyAssessment: lưu JSON kèm đơn giá,
+  estimatedCost, damageIndex;
+  :Ghi phiếu vào Isar, isSynced = false;
+  :Cập nhật tình trạng và lần đánh giá
+  gần nhất của bề mặt;
+  :Số phiếu chờ tăng,
+  AutoSync tự nhận và đồng bộ;
+  stop
+endif
+@enduml

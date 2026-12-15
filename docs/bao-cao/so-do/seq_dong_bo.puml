@@ -1,0 +1,39 @@
+@startuml
+!include _style.iuml
+autonumber
+participant "connectivityProvider" as NET
+participant "AutoSyncController" as AS
+participant "SyncController" as SC
+participant "SupabaseSyncRepositoryImpl" as SR
+database "Isar" as DB
+participant "Supabase Storage" as ST
+participant "PostgreSQL\naudit_records" as PG
+NET -> AS : trạng thái mạng đổi (có mạng)
+AS -> AS : debounce 3 giây
+AS -> SC : syncAll(skipRecordsWithPhotos: chỉ Wi-Fi?)
+SC -> DB : getAllRecords()
+DB --> SC : phiếu
+SC -> SC : lọc !isSynced && !isDraft
+SC -> SR : syncPendingRecords(phiếu chờ)
+loop từng phiếu
+  SR -> ST : uploadBinary(signatures/sig_….png)
+  ST --> SR : URL công khai
+  loop từng ảnh minh chứng
+    SR -> ST : uploadBinary(evidence/ev_….jpg)
+    ST --> SR : URL
+  end
+  SR -> SR : CloudAuditRecordModel.fromAuditRecordModel()
+  SR -> PG : upsert(scan_code, …, damage_assessment,\nestimated_cost, damage_index, photo_urls)
+  alt thành công
+    PG --> SR : OK (RLS: created_by = auth.uid())
+    SR -> DB : put(record.isSynced = true)
+  else lỗi
+    PG --> SR : lỗi
+    SR --> SC : rethrow
+    SC --> AS : lỗi
+    AS -> AS : hẹn thử lại 30 s → 60 s → … ≤ 5 phút
+  end
+end
+SC --> AS : số phiếu đã gửi
+AS -> AS : đặt lại backoff, cập nhật AutoSyncStatus
+@enduml

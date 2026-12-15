@@ -1,0 +1,35 @@
+@startuml
+!include _style.iuml
+left to right direction
+actor "Kiểm tra viên" as KTV
+actor "Mô hình AI\n(TFLite trên máy)" as AI <<hệ thống>>
+rectangle "Đánh giá hư hỏng tại hiện trường (ứng dụng hiện trường)" {
+  usecase "Quét thẻ QR trên bề mặt" as Q
+  usecase "Nhập mã thủ công" as M
+  usecase "Phân vùng hư hỏng\ntrên khung hình" as PV
+  usecase "Quy đổi kích thước\ntheo thẻ 10 cm" as QD
+  usecase "Lập phiếu đánh giá bề mặt" as LP
+  usecase "Chọn chất liệu,\nnhập diện tích bề mặt" as CL
+  usecase "Sửa / thêm / xoá\nvùng hư hỏng" as SV
+  usecase "Tính chỉ số, mức độ,\nchi phí" as TC
+  usecase "Thêm ảnh minh chứng" as AM
+  usecase "Xem vùng hư hỏng trên ảnh" as XV
+  usecase "Lưu bản nháp" as LN
+  usecase "Ký xác nhận" as KY
+}
+KTV --> Q
+KTV --> LP
+KTV --> AM
+KTV --> KY
+M .> Q : <<extend>>
+Q ..> PV : <<include>>
+PV ..> QD : <<include>>
+PV --> AI
+LP ..> CL : <<include>>
+LP ..> TC : <<include>>
+SV .> LP : <<extend>>
+LN .> LP : <<extend>>
+XV .> AM : <<extend>>
+XV --> AI
+KY ..> TC : <<include>>
+@enduml

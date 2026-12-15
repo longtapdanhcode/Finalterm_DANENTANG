@@ -1,0 +1,43 @@
+@startuml
+!include _style.iuml
+|Người dùng|
+start
+:Mở màn Đơn giá sửa chữa;
+|RepairRateRepository|
+:Gọi Supabase (chờ tối đa 10 giây);
+if (Tải được và bảng không rỗng?) then (có)
+  :Lưu đệm vào máy;
+  :Nguồn = máy chủ;
+elseif (Có bản đã lưu?) then (có)
+  :Nguồn = bộ nhớ đệm;
+else (không)
+  :Nguồn = giá minh hoạ đóng gói;
+endif
+|Ứng dụng|
+:Hiện bảng theo loại × mức độ,
+đánh dấu "Minh hoạ" và loại chưa có giá;
+if (Người dùng là admin
+và nguồn là máy chủ?) then (không)
+  :Chỉ xem (báo lý do không sửa được);
+  stop
+endif
+|Người dùng|
+:Chạm một dòng hoặc "Thêm đơn giá";
+:Nhập đơn giá, phương pháp,
+chọn chất liệu, loại, mức độ;
+if (Lưu hay xoá?) then (xoá)
+  |Supabase|
+  :Xoá dòng (RLS kiểm tra is_admin());
+else (lưu)
+  |Supabase|
+  :Upsert theo (chất liệu, loại, mức độ),
+  is_sample = false;
+  if (Đổi khoá của dòng cũ?) then (có)
+    :Xoá dòng cũ;
+  endif
+endif
+|Ứng dụng|
+:Làm mới repairRateTableProvider,
+báo "Đã lưu đơn giá";
+stop
+@enduml

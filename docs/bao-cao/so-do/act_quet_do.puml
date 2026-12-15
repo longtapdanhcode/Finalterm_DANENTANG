@@ -1,0 +1,55 @@
+@startuml
+!include _style.iuml
+|Kiểm tra viên|
+start
+:Mở màn Quét;
+|Ứng dụng|
+:Nạp mô hình V3 (GPU Metal,
+lỗi thì CPU 4 luồng);
+:Xin quyền camera;
+if (Được cấp quyền?) then (không)
+  :Hiện hướng dẫn mở Cài đặt
+  hoặc nhập mã thủ công;
+  stop
+endif
+:Bật camera, hiện khung xanh;
+|Kiểm tra viên|
+:Hướng camera sao cho thẻ QR
+và vùng hư hỏng nằm trong khung;
+|Ứng dụng|
+repeat
+  :Nhận khung hình (≈2 khung/giây)
+  kèm ảnh RGB 640×640 đã cắt;
+  if (AI đang xử lý khung trước?) then (có)
+    :Bỏ qua khung này;
+  else (không)
+    :Chạy AI để cập nhật
+    thẻ chẩn đoán;
+  endif
+repeat while (Chưa đọc được mã?) is (đúng)
+->đọc được mã;
+:Lấy nội dung mã và 4 góc thẻ;
+if (AI còn bận khung trước?) then (có)
+  :Chờ lượt đó xong;
+endif
+:Chạy AI trên chính khung có mã;
+:Giải mã: ngưỡng 0,4, chuẩn hoá toạ độ,
+NMS IoU 0,45, tối đa 30 vùng;
+:Tính mặt nạ trong hộp (160×160);
+if (Cạnh thẻ ≥ 40 điểm ảnh?) then (có)
+  :cm/điểm ảnh = 10 ÷ cạnh trung bình;
+  :Diện tích = tỉ lệ mặt nạ × (cạnh ô AI)²;
+  :Vết nứt: chiều dài theo mặt nạ;
+else (không)
+  :Chỉ liệt kê loại hư hỏng,
+  số đo = 0;
+endif
+:Hiện thẻ số đo
+(loại, số đo, vùng AI nhìn thấy);
+|Kiểm tra viên|
+:Bấm lập phiếu;
+|Ứng dụng|
+:Mở /audit-form với mã
+và kết quả đo;
+stop
+@enduml

@@ -3,6 +3,7 @@ import 'dart:math';
 import 'dart:typed_data';
 
 import 'package:flutter_riverpod/flutter_riverpod.dart';
+import 'package:http/http.dart' as http;
 import 'package:image_picker/image_picker.dart';
 import 'package:path_provider/path_provider.dart';
 
@@ -35,6 +36,26 @@ abstract class EvidencePhotoStore {
 }
 
 class FileEvidencePhotoStore extends EvidencePhotoStore {
+  // Tham số đặt tên không được bắt đầu bằng dấu gạch dưới.
+  // ignore: prefer_initializing_formals
+  FileEvidencePhotoStore({http.Client? client}) : _client = client;
+
+  /// Tải ảnh của phiếu lấy về từ đám mây (tên ảnh là đường dẫn).
+  final http.Client? _client;
+  final _remoteCache = <String, Uint8List>{};
+
+  Future<Uint8List?> _readRemote(String url) async {
+    final cached = _remoteCache[url];
+    if (cached != null) return cached;
+    try {
+      final res = await (_client ?? http.Client()).get(Uri.parse(url));
+      if (res.statusCode != 200) return null;
+      return _remoteCache[url] = res.bodyBytes;
+    } catch (_) {
+      return null;
+    }
+  }
+
   Future<Directory> _dir() async {
     final base = await getApplicationDocumentsDirectory();
     final dir = Directory('${base.path}/evidence');
@@ -60,6 +81,9 @@ class FileEvidencePhotoStore extends EvidencePhotoStore {
 
   @override
   Future<Uint8List?> read(String name) async {
+    if (name.startsWith('https://') || name.startsWith('http://')) {
+      return _readRemote(name);
+    }
     if (!isSafeName(name)) return null;
     final file = File('${(await _dir()).path}/$name');
     return await file.exists() ? file.readAsBytes() : null;

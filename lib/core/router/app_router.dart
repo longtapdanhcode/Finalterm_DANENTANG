@@ -18,6 +18,8 @@ import '../../features/asset_catalog/presentation/screens/assets_screen.dart';
 import '../../features/canvas_signature/presentation/screens/signature_screen.dart';
 import '../../features/edge_vision/presentation/screens/scanner_screen.dart';
 import '../../features/offline_audit/presentation/screens/audit_form_screen.dart';
+import '../../features/offline_audit/presentation/screens/record_detail_screen.dart';
+import '../../features/offline_audit/presentation/screens/records_screen.dart';
 import '../../features/offline_audit/presentation/screens/sync_screen.dart';
 import '../../features/report_dashboard/presentation/screens/dashboard_screen.dart';
 import '../../features/report_dashboard/presentation/screens/report_preview_screen.dart';
@@ -146,6 +148,21 @@ GoRouter goRouter(Ref ref) {
                 path: 'preview',
                 name: 'report-preview',
                 builder: (context, state) => const ReportPreviewScreen(),
+              ),
+            ],
+          ),
+          GoRoute(
+            path: '/records',
+            name: 'records',
+            pageBuilder: (context, state) => _tab(state, const RecordsScreen()),
+            routes: [
+              GoRoute(
+                path: ':id',
+                name: 'record-detail',
+                builder: (context, state) => RecordDetailScreen(
+                  recordId:
+                      int.tryParse(state.pathParameters['id'] ?? '') ?? -1,
+                ),
               ),
             ],
           ),

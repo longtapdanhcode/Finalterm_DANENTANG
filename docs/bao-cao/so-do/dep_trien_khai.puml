@@ -1,0 +1,32 @@
+@startuml
+!include _style.iuml
+node "iPhone / điện thoại Android" as PHONE {
+  artifact "Fieldline (Flutter, AOT)" as APP
+  artifact "damage_segmentation_v3.tflite\n(13,8 MB, assets/models)" as MODEL
+  database "Isar + thư mục ảnh" as LOCAL
+  node "Camera + GPU (Metal)" as HW
+}
+node "Trình duyệt" as BROWSER {
+  artifact "Fieldline web\n(flutter build web)" as WEBAPP
+}
+cloud "Supabase (dịch vụ đám mây)" as CLOUD {
+  node "Auth (GoTrue)" as AUTH
+  database "PostgreSQL\nRLS, is_admin()" as PG
+  node "Storage\nsignatures, evidence" as ST
+  node "PostgREST (REST API)" as REST
+}
+node "Kaggle (huấn luyện)" as KAGGLE {
+  artifact "YOLOv8n-seg V3\nbest.pt → ONNX → TFLite" as TRAIN
+}
+APP --> MODEL
+APP --> LOCAL
+APP --> HW
+APP --> REST : HTTPS (khi có mạng)
+APP --> AUTH : HTTPS
+APP --> ST : HTTPS
+WEBAPP --> REST : HTTPS
+WEBAPP --> AUTH
+WEBAPP --> ST
+REST --> PG
+TRAIN ..> MODEL : đóng gói vào app
+@enduml

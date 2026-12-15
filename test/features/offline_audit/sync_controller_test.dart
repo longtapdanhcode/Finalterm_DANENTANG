@@ -3,6 +3,10 @@ import 'dart:typed_data';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_test/flutter_test.dart';
 
+import '../../helpers/evidence_fakes.dart';
+
+import 'package:field_inventory_edge_ai/features/offline_audit/data/cloud_record_restorer.dart';
+
 import 'package:field_inventory_edge_ai/features/offline_audit/data/models/audit_record_model.dart';
 import 'package:field_inventory_edge_ai/features/offline_audit/data/repositories/isar_audit_repository_impl.dart';
 import 'package:field_inventory_edge_ai/features/offline_audit/data/repositories/supabase_sync_repository_impl.dart';
@@ -70,6 +74,9 @@ void main() {
       container = ProviderContainer(
         overrides: [
           isarAuditRepositoryProvider.overrideWithValue(mockAuditRepo),
+          cloudRecordRestorerProvider.overrideWithValue(
+            NoopCloudRecordRestorer(),
+          ),
           syncRepositoryProvider.overrideWithValue(mockSyncRepo),
         ],
       );
