@@ -90,13 +90,6 @@ class _ScannerScreenState extends ConsumerState<ScannerScreen>
   void _confirmResult(ScannerUiState uiState) {
     final result = uiState.latestResult;
     final guess = _AiGuess.parse(uiState.detectedObjects);
-    if (result == null && guess == null) {
-      showFlSnack(
-        context,
-        'Chưa có kết quả. Đưa thẻ QR và vùng hư hỏng vào khung.',
-      );
-      return;
-    }
     final code = result == null
         ? ''
         : (result.rawValue.isNotEmpty ? result.rawValue : result.displayValue);
@@ -113,6 +106,41 @@ class _ScannerScreenState extends ConsumerState<ScannerScreen>
       // Khung quét đã tô mask vùng hư hỏng: thêm sẵn làm ảnh minh chứng.
       evidencePhoto: result == null ? null : uiState.evidenceFrame,
     );
+  }
+
+  bool _capturing = false;
+
+  /// Nút "Chụp": lấy khung hình hiện tại làm ảnh minh chứng rồi mở phiếu,
+  /// kể cả khi AI không nhận ra hư hỏng hoặc chưa quét được thẻ QR.
+  Future<void> _captureAndCreate(ScannerUiState uiState) async {
+    if (_capturing) return;
+    setState(() => _capturing = true);
+    try {
+      final notifier = ref.read(scannerControllerProvider.notifier);
+      final shot = await notifier.captureShot();
+      if (!mounted) return;
+      if (shot == null) {
+        showFlSnack(
+          context,
+          'Chưa nhận được khung hình từ camera. Mở phiếu để nhập tay.',
+          tone: FlTone.warning,
+        );
+      }
+      final result = uiState.latestResult;
+      final guess = _AiGuess.parse(uiState.detectedObjects);
+      _navigateToAuditForm(
+        result == null
+            ? ''
+            : (result.rawValue.isNotEmpty
+                  ? result.rawValue
+                  : result.displayValue),
+        guess?.label,
+        measurement: shot?.measurement,
+        evidencePhoto: shot?.photo,
+      );
+    } finally {
+      if (mounted) setState(() => _capturing = false);
+    }
   }
 
   /// Nhập mã tài sản bằng tay khi không quét được.
@@ -346,11 +374,35 @@ class _ScannerScreenState extends ConsumerState<ScannerScreen>
           ),
         ],
       ),
-      bottomAction: MobilePrimaryButton(
-        label: 'Lập phiếu đánh giá',
-        onPressed: hasResult || guess != null
-            ? () => _confirmResult(uiState)
-            : null,
+      // Luôn lập được phiếu: AI không nhận ra hay không quét được mã thì
+      // chụp ảnh làm minh chứng hoặc lập phiếu và nhập số đo bằng tay.
+      bottomAction: Row(
+        children: [
+          SizedBox(
+            height: 52,
+            child: OutlinedButton.icon(
+              key: const Key('scanner-capture'),
+              onPressed: _capturing ? null : () => _captureAndCreate(uiState),
+              style: OutlinedButton.styleFrom(
+                shape: RoundedRectangleBorder(
+                  borderRadius: BorderRadius.circular(FlRadius.card),
+                ),
+              ),
+              icon: const Icon(Icons.photo_camera_outlined, size: 20),
+              label: const Text('Chụp'),
+            ),
+          ),
+          const Gap(10),
+          Expanded(
+            child: MobilePrimaryButton(
+              key: const Key('scanner-create'),
+              label: hasResult || guess != null
+                  ? 'Lập phiếu đánh giá'
+                  : 'Lập phiếu (nhập tay)',
+              onPressed: () => _confirmResult(uiState),
+            ),
+          ),
+        ],
       ),
       children: [
         SizedBox(height: 318, child: camera),
@@ -994,9 +1046,11 @@ class _ResultPanel extends StatelessWidget {
           ],
           const Gap(16),
           FilledButton.icon(
-            onPressed: hasAny ? onConfirm : null,
+            onPressed: onConfirm,
             icon: const Icon(Icons.check_rounded, size: 18),
-            label: const Text('Xác nhận & lập phiếu'),
+            label: Text(
+              hasAny ? 'Xác nhận & lập phiếu' : 'Lập phiếu (nhập tay)',
+            ),
           ),
         ],
       ),
