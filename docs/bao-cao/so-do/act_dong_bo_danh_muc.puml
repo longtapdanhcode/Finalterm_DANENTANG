@@ -1,0 +1,38 @@
+@startuml
+!include _style.iuml
+|Kiểm tra viên|
+start
+:Bấm "Đồng bộ ngay" ở màn Đồng bộ;
+|AssetCatalogRepository|
+:Tải toàn bộ assets từ Supabase;
+:Đọc danh mục trên Isar;
+:planCatalogSync: ghép theo mã;
+while (Còn bề mặt?) is (có)
+  if (Chỉ có ở một bên?) then (có)
+    :Giữ bản đó (đẩy lên hoặc lưu về);
+  else (cả hai)
+    :So từng trường với baseJson
+    (phiên bản chung gần nhất);
+    if (Chỉ một bên đổi?) then (có)
+      :Lấy thay đổi đó;
+    elseif (Hai bên đổi giống nhau?) then (có)
+      :Dùng giá trị chung;
+    elseif (Trường là lastAuditAt?) then (có)
+      :Lấy thời điểm muộn hơn;
+    else (đổi khác nhau)
+      :Ghi conflictJson, giữ giá trị trên máy;
+    endif
+  endif
+endwhile (hết)
+:Upsert các bản cần đẩy lên Supabase;
+:Lưu các bản đã gộp vào Isar;
+if (Có xung đột?) then (có)
+  |Kiểm tra viên|
+  :Mở /sync/conflicts, chọn
+  giá trị máy hoặc máy chủ cho từng trường;
+  |AssetCatalogRepository|
+  :resolveAssetConflict, lưu lại,
+  đồng bộ lần sau sẽ đẩy lên;
+endif
+stop
+@enduml

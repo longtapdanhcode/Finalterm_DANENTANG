@@ -1,0 +1,89 @@
+@startuml
+!include _style.iuml
+hide empty members
+package "edge_vision" {
+  interface VisionAiRepository {
+    +loadModel(): Future<void>
+    +modelStatus: VisionModelStatus
+    +analyze(bytes, squareRgb, frameWidth, frameHeight): Future<VisionAnalysis>
+    +close()
+  }
+  class TfliteVisionRepositoryImpl {
+    -_interpreter: Interpreter
+    -_isolateInterpreter: IsolateInterpreter
+    -_layout: ModelOutputLayout
+    -_labels: List<String>
+    +{static} thresholdFor(classIndex): double
+    +{static} rgbToInputTensor(rgb): Float32List
+  }
+  class UnsupportedVisionRepository <<web>>
+  class ModelOutputLayout {
+    +boxIndex, channels, anchors
+    +maskChannels, protoIndex, protoSize
+    +protoChannelsLast: bool
+    +{static} fromShapes(shapes, labelCount)
+  }
+  class MaskPrototypes {
+    +data: Float32List
+    +channels = 32, size = 160
+    +measure(detection): Detection?
+    +measureAll(detections)
+  }
+  class Detection {
+    +classIndex, label, score
+    +cx, cy, w, h
+    +maskCoefficients: List<double>?
+    +maskArea: double?
+    +maskLength: double?
+    +iou(other): double
+  }
+  class VisionAnalysis {
+    +labels: List<String>
+    +detections: List<Detection>
+    +topLabel, topScore
+    +elapsed, inferenceTime, backend
+  }
+  class "decodeYoloBoxes()" as DEC <<function>>
+  class ScannerController <<Riverpod Notifier>> {
+    -_inFlight: Future<VisionAnalysis>?
+    +processCameraFrame(capture)
+    +onBarcodeScanned(capture)
+    -_measure(capture, barcode, pending)
+  }
+  class ScannerUiState {
+    +status: ScannerStatus
+    +latestResult: ScanResult?
+    +detectedObjects: List<String>
+    +measurement: FrameMeasurement?
+    +isMeasuring: bool
+    +ai: AiDiagnostics
+  }
+  interface ScannerRepository {
+    +controller: MobileScannerController
+    +dispose()
+  }
+  class "analyzeDamagePhoto()" as SEG <<function, ảnh minh chứng>>
+}
+class AiConfig <<core>> {
+  +modelPath = damage_segmentation_v3.tflite
+  +inputSize = 640, cropFraction = 0.7
+  +confidenceThreshold = 0.4
+  +nmsIouThreshold = 0.45, maxDetections = 30
+  +markerSizeCm = 10
+  +damageTypeByClass
+}
+VisionAiRepository <|.. TfliteVisionRepositoryImpl
+VisionAiRepository <|.. UnsupportedVisionRepository
+TfliteVisionRepositoryImpl --> ModelOutputLayout
+TfliteVisionRepositoryImpl ..> DEC
+TfliteVisionRepositoryImpl ..> MaskPrototypes
+DEC ..> Detection : tạo
+MaskPrototypes ..> Detection : withMask()
+TfliteVisionRepositoryImpl ..> VisionAnalysis : tạo
+VisionAnalysis o-- Detection
+ScannerController --> VisionAiRepository
+ScannerController --> ScannerRepository
+ScannerController --> ScannerUiState
+TfliteVisionRepositoryImpl ..> AiConfig
+SEG ..> AiConfig
+@enduml

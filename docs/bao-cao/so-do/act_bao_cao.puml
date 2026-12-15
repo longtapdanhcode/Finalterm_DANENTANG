@@ -1,0 +1,37 @@
+@startuml
+!include _style.iuml
+|Người dùng|
+start
+:Mở màn Báo cáo, chọn tháng;
+|Ứng dụng|
+if (Chế độ?) then (hiện trường)
+  :Đọc phiếu đã ký từ Isar
+  (gồm cả phiếu chưa đồng bộ);
+else (web)
+  :Đọc audit_records từ Supabase
+  (tải lại mỗi phút);
+endif
+:Lọc phiếu trong kỳ, bỏ bản nháp;
+:RepairCostSummary: lấy phiếu mới nhất
+mỗi bề mặt, gom theo tòa nhà, phòng;
+:Tính tổng chi phí, điểm cơ sở vật chất,
+số bề mặt theo mức độ;
+:Xếp phòng theo mức nặng nhất,
+rồi chi phí giảm dần;
+:Hiện thẻ chi phí và danh sách phiếu;
+|Người dùng|
+:Bấm "Xem trước PDF";
+|PdfReportGenerator|
+:Trang 1: thông tin kỳ, số liệu tổng;
+:Mục 2: đánh giá hư hỏng và chi phí
+(bảng theo tòa nhà, tối đa 30 bề mặt ưu tiên);
+:Mục 3: chi tiết từng phiếu
+(chất liệu, diện tích, hư hỏng, chi phí,
+chữ ký, ảnh minh chứng);
+if (Có giá minh hoạ?) then (có)
+  :Thêm ghi chú giá minh hoạ;
+endif
+|Người dùng|
+:Xem trước nhiều trang, chia sẻ hoặc in;
+stop
+@enduml

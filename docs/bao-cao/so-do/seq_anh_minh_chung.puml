@@ -1,0 +1,26 @@
+@startuml
+!include _style.iuml
+autonumber
+actor "Kiểm tra viên" as U
+participant "_EvidencePhotoStrip" as E
+participant "damage_segmentation_native\nanalyzeDamagePhoto()" as A
+participant "Isolate (compute)" as I
+participant "TFLite Interpreter\n(CPU 4 luồng)" as T
+U -> E : Chạm ảnh minh chứng
+E -> A : analyzeDamagePhoto(bytes)
+E --> U : AlertDialog "Vùng hư hỏng" + tiến trình
+A -> I : _analyze(photo, model bytes)
+I -> I : decode + bakeOrientation (EXIF)
+I -> I : resize cạnh dài 640, đệm (padX, padY)
+I -> T : run(1×3×640×640)
+T --> I : 1×40×8400, 1×32×160×160
+I -> I : lọc ≥ 0,30, NMS IoU > 0,50, ≤ 20 vùng
+I -> I : paintDamageMasks: tổ hợp proto,\ncắt theo hộp, bù đệm, tô màu
+I --> A : (image PNG, labels)
+A --> E : kết quả
+alt không có vùng
+  E --> U : "AI chưa phát hiện vùng hư hỏng."
+else có vùng
+  E --> U : Ảnh đã tô + "Vết nứt 72% · Gỉ sét 55%"
+end
+@enduml

@@ -1,0 +1,44 @@
+@startuml
+!include _style.iuml
+|AutoSyncController|
+start
+:Nhận sự kiện: đổi trạng thái mạng,
+app trở lại foreground, số phiếu chờ thay đổi;
+:Chờ 3 giây để gộp sự kiện;
+if (Tự đồng bộ đang bật
+và có mạng?) then (không)
+  :Ghi trạng thái "đang chờ mạng";
+  stop
+endif
+if (Chỉ tải ảnh qua Wi-Fi
+và đang dùng mạng di động?) then (có)
+  :Bỏ qua phiếu có ảnh minh chứng;
+endif
+|SyncController|
+:Lấy phiếu đã ký, isSynced = false;
+if (Có phiếu chờ?) then (không)
+  stop
+endif
+|SupabaseSyncRepository|
+while (Còn phiếu?) is (có)
+  :Tải chữ ký PNG lên bucket signatures;
+  :Tải từng ảnh minh chứng lên bucket evidence;
+  :Dựng CloudAuditRecordModel
+  (damage_assessment, estimated_cost, damage_index);
+  :Upsert vào audit_records;
+  if (Thành công?) then (có)
+    :Đặt isSynced = true trong Isar;
+  else (lỗi)
+    :Giữ phiếu trong hàng chờ, ném lỗi;
+    |AutoSyncController|
+    :Hẹn thử lại: 30 s, 60 s, …
+    tối đa 5 phút;
+    stop
+  endif
+  |SupabaseSyncRepository|
+endwhile (hết)
+|AutoSyncController|
+:Đặt lại thời gian chờ thử lại,
+cập nhật số phiếu chờ;
+stop
+@enduml

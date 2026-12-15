@@ -1,0 +1,96 @@
+@startuml
+!include _style.iuml
+hide empty members
+package "offline_audit" {
+  class AuditRecordModel <<Isar collection>> {
+    +id: int
+    +scanCode: String
+    +assetName, area, location: String?
+    +condition, notes: String?
+    +quantity: int
+    +timestamp: DateTime
+    +signatureBytes: List<int>?
+    +signerName, signerRole: String?
+    +photoFiles: List<String>?
+    +isSynced: bool
+    +damageAssessmentJson: String?
+    +estimatedCost: double?
+    +damageIndex: double?
+    +isDraft: bool
+    +surfaceAssessment: SurfaceAssessment?
+    +applyAssessment(a)
+  }
+  class CloudAuditRecordModel {
+    +fromAuditRecordModel(r, signatureUrl, photoUrls)
+    +toJson(): Map
+  }
+  interface AuditRepository {
+    +saveRecord(r)
+    +getAllRecords()
+    +deleteRecord(id)
+  }
+  class IsarAuditRepositoryImpl
+  interface SyncRepository {
+    +syncPendingRecords(records)
+    +uploadSignature(bytes): String?
+    +uploadEvidencePhoto(bytes): String
+  }
+  class SupabaseSyncRepositoryImpl
+  class SyncController <<Notifier>> {
+    +syncAll(skipRecordsWithPhotos)
+  }
+  class AutoSyncController <<Notifier>> {
+    debounce 3 s, backoff 30 s → 5 phút
+  }
+  class AuditFormController <<Notifier>> {
+    +submitForm(..., assessment)
+    +deleteDraft(id)
+  }
+}
+package "asset_catalog" {
+  class AssetModel <<Isar collection>> {
+    +code: String
+    +name, category, area, location
+    +quantity: int
+    +surfaceAreaM2: double?
+    +status, lastAuditAt, updatedAt
+    +isSynced: bool
+    +baseJson, conflictJson: String?
+  }
+  interface AssetCatalogRepository {
+    +watchAll()
+    +findByCode(code)
+    +save(asset)
+    +sync(): CatalogSyncResult
+    +resolveConflict(code, fields)
+  }
+  class AssetCatalogRepositoryImpl
+  class CloudAssetCatalogRepository <<web>>
+}
+package "damage_assessment / data" {
+  class RepairRateRepository {
+    +load(): RepairRateTable
+  }
+  interface RepairRateRemoteSource
+  interface RepairRateCacheStore
+  interface RepairRateWriter {
+    +upsert(rate)
+    +delete(rate)
+  }
+}
+AuditRepository <|.. IsarAuditRepositoryImpl
+SyncRepository <|.. SupabaseSyncRepositoryImpl
+AssetCatalogRepository <|.. AssetCatalogRepositoryImpl
+AssetCatalogRepository <|.. CloudAssetCatalogRepository
+IsarAuditRepositoryImpl ..> AuditRecordModel
+SupabaseSyncRepositoryImpl ..> CloudAuditRecordModel
+CloudAuditRecordModel ..> AuditRecordModel
+SyncController --> SyncRepository
+AutoSyncController --> SyncController
+AuditFormController --> AuditRepository
+AuditFormController --> AssetCatalogRepository
+AssetCatalogRepositoryImpl ..> AssetModel
+RepairRateRepository --> RepairRateRemoteSource
+RepairRateRepository --> RepairRateCacheStore
+AuditRecordModel ..> AssetModel : scanCode = code
+@enduml

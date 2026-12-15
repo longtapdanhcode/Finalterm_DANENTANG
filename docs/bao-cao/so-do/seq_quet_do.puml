@@ -1,0 +1,45 @@
+@startuml
+!include _style.iuml
+autonumber
+actor "Kiểm tra viên" as U
+participant "ScannerScreen" as S
+participant "mobile_scanner\n(bản vá iOS)" as MS
+participant "ScannerController" as C
+participant "TfliteVisionRepositoryImpl" as V
+participant "Isolate TFLite\n(GPU Metal)" as I
+participant "MaskPrototypes" as MP
+participant "DamageMeasurer" as DM
+U -> S : Mở màn Quét
+S -> C : initialize()
+C -> V : loadModel()
+V -> I : Interpreter.fromAsset(V3) + GpuDelegate
+V -> V : ModelOutputLayout.fromShapes([1,40,8400],[1,32,160,160])
+C -> MS : start()
+loop ≈2 khung/giây khi chưa có mã
+  MS -> C : processCameraFrame(capture: aiInput 640×640)
+  alt _inFlight != null
+    C -> C : bỏ qua khung
+  else rảnh
+    C -> V : analyze(squareRgb)
+    V -> I : runForMultipleInputs(input, {0: hộp, 1: proto})
+    I --> V : [1,40,8400], [1,32,160,160]
+    V --> C : VisionAnalysis (chẩn đoán)
+  end
+end
+MS -> C : onBarcodeScanned(BarcodeCapture: mã, 4 góc)
+C -> C : _measure(capture, barcode, pending)
+opt AI đang bận
+  C -> C : await pending
+end
+C -> V : analyze(khung có mã)
+V -> V : decodeYoloBoxes(ngưỡng 0,4, NMS 0,45, maskChannels 32)
+V -> MP : measureAll(detections)
+MP --> V : Detection + maskArea, maskLength
+V --> C : VisionAnalysis.detections
+C -> DM : measure(detections, cạnh ngắn ảnh,\nMarkerScale.fromCorners(4 góc, 10 cm))
+DM --> C : FrameMeasurement (m², m, vùng AI nhìn thấy)
+C --> S : state.measurement, status = success
+S --> U : MeasurementCard
+U -> S : Lập phiếu
+S -> S : context.push('/audit-form', extra: mã, measurement)
+@enduml
