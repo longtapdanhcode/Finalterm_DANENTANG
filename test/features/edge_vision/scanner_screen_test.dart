@@ -1,3 +1,5 @@
+import 'dart:typed_data';
+
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_test/flutter_test.dart';
@@ -20,6 +22,59 @@ class _FakeScannerController extends ScannerController {
 
   @override
   Future<void> resumeScanning() async {}
+
+  /// Ảnh trả về khi bấm Chụp (`null`: camera chưa gửi khung nào).
+  static Uint8List? shotPhoto;
+
+  @override
+  Future<CapturedShot?> captureShot() async {
+    final photo = shotPhoto;
+    return photo == null ? null : CapturedShot(photo: photo);
+  }
+}
+
+/// Mở màn Quét trên khổ điện thoại, ghi lại `extra` khi chuyển sang phiếu.
+Future<Map<String, dynamic>?> Function() _openScanner(
+  WidgetTester tester,
+  void Function(Map<String, dynamic>?) onForm,
+) {
+  return () async {
+    tester.view.physicalSize = const Size(390, 844);
+    tester.view.devicePixelRatio = 1;
+    addTearDown(tester.view.reset);
+    final router = GoRouter(
+      initialLocation: '/scanner',
+      routes: [
+        GoRoute(
+          path: '/scanner',
+          builder: (context, state) => const Scaffold(body: ScannerScreen()),
+        ),
+        GoRoute(
+          path: '/audit-form',
+          builder: (context, state) {
+            onForm(state.extra as Map<String, dynamic>?);
+            return const Scaffold(body: Text('audit form'));
+          },
+        ),
+      ],
+    );
+    await tester.pumpWidget(
+      ProviderScope(
+        overrides: [
+          scannerControllerProvider.overrideWith(_FakeScannerController.new),
+        ],
+        child: MaterialApp.router(routerConfig: router),
+      ),
+    );
+    await tester.pump();
+    return null;
+  };
+}
+
+Future<void> _settle(WidgetTester tester) async {
+  for (var i = 0; i < 10; i++) {
+    await tester.pump(const Duration(milliseconds: 100));
+  }
 }
 
 void main() {
@@ -81,4 +136,51 @@ void main() {
       expect(find.text('audit form'), findsOneWidget);
     },
   );
+
+  testWidgets(
+    'AI không nhận ra gì: vẫn lập phiếu nhập tay được (không bị chặn)',
+    (tester) async {
+      Map<String, dynamic>? extra;
+      await _openScanner(tester, (e) => extra = e)();
+
+      final create = find.byKey(const Key('scanner-create'));
+      expect(find.text('Lập phiếu (nhập tay)'), findsOneWidget);
+      await tester.tap(create);
+      await _settle(tester);
+
+      expect(find.text('audit form'), findsOneWidget);
+      expect(extra?['scanCode'], '');
+      expect(extra?['evidencePhoto'], isNull);
+    },
+  );
+
+  testWidgets(
+    'Nút Chụp mang khung hình hiện tại sang phiếu làm ảnh minh chứng',
+    (tester) async {
+      _FakeScannerController.shotPhoto = Uint8List.fromList([1, 2, 3]);
+      addTearDown(() => _FakeScannerController.shotPhoto = null);
+      Map<String, dynamic>? extra;
+      await _openScanner(tester, (e) => extra = e)();
+
+      await tester.tap(find.byKey(const Key('scanner-capture')));
+      await _settle(tester);
+
+      expect(find.text('audit form'), findsOneWidget);
+      expect(extra?['evidencePhoto'], [1, 2, 3]);
+    },
+  );
+
+  testWidgets('Chụp khi camera chưa có khung hình: báo rồi vẫn mở phiếu', (
+    tester,
+  ) async {
+    Map<String, dynamic>? extra;
+    await _openScanner(tester, (e) => extra = e)();
+
+    await tester.tap(find.byKey(const Key('scanner-capture')));
+    await tester.pump();
+    expect(find.textContaining('Chưa nhận được khung hình'), findsOneWidget);
+    await _settle(tester);
+    expect(find.text('audit form'), findsOneWidget);
+    expect(extra?['evidencePhoto'], isNull);
+  });
 }

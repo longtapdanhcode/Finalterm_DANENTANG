@@ -1,0 +1,25 @@
+@startuml
+!include _style.iuml
+autonumber
+actor "Người dùng" as U
+participant "LoginScreen" as L
+participant "AuthRepository\n(SupabaseAuthRepository)" as AR
+participant "Supabase Auth" as SA
+participant "currentUserProvider" as CP
+participant "GoRouter" as GR
+U -> L : Nhập email, mật khẩu, bấm Đăng nhập
+L -> AR : signIn(email, password)
+AR -> SA : signInWithPassword()
+alt Sai thông tin / lỗi mạng
+  SA --> AR : AuthException
+  AR --> L : AuthFailure(thông điệp tiếng Việt)
+  L --> U : Hiện lỗi dưới ô nhập
+else Thành công
+  SA --> AR : Session (lưu trên máy)
+  SA -> AR : onAuthStateChange
+  AR -> CP : watchUser() phát AppUser(id, email, role)
+  CP -> GR : refreshListenable
+  GR -> GR : redirect(): đã đăng nhập ở /login → '/'
+  GR --> U : Màn Tổng quan
+end
+@enduml

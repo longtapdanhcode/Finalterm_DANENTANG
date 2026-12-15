@@ -1,0 +1,42 @@
+@startuml
+!include _style.iuml
+autonumber
+actor "Kiểm tra viên" as U
+participant "AuditFormScreen" as F
+participant "SurfaceAssessmentDraft" as D
+participant "AssetCatalogRepository" as AC
+participant "repairRateTableProvider" as RT
+participant "DamageCalculator" as DC
+participant "SignatureScreen" as SG
+participant "AuditFormController" as FC
+participant "IsarAuditRepositoryImpl" as IR
+database "Isar" as DB
+F -> AC : findByCode(mã)
+AC --> F : AssetModel (tên, phòng, chất liệu, surfaceAreaM2)
+F -> D : loadMeasurement(FrameMeasurement)
+F -> D : suggestSurfaceArea(), setMaterial()
+F -> RT : đọc bảng đơn giá (máy chủ / đệm / minh hoạ)
+loop mỗi lần sửa
+  U -> D : sửa số đo / thêm / xoá vùng
+  D -> DC : assess(material, surfaceAreaM2, measurements)
+  DC -> DC : damageIndexFor, severityFor,\nrates.lookup(material, type, severity)
+  DC --> D : SurfaceAssessment (chỉ số, chi phí)
+  D --> F : notifyListeners → cập nhật tổng tiền,\nđề xuất tình trạng
+end
+U -> F : Ký và lưu
+F -> D : validate()
+alt không hợp lệ
+  F --> U : Báo lỗi ở mục Đánh giá bề mặt
+else hợp lệ
+  F -> SG : push('/signature', AuditSummary(estimatedCost))
+  U -> SG : Nhập họ tên, vai trò, ký
+  SG --> F : SignatureResult(PNG, tên, vai trò)
+  F -> FC : submitForm(..., assessment)
+  FC -> FC : record.applyAssessment(assessment)
+  FC -> IR : saveRecord(record)
+  IR -> DB : writeAsync(put AuditRecordModel)
+  FC -> AC : _markAssetAudited: findByCode → lastAuditAt, status → save()
+  FC --> F : AuditFormStatus.success
+  F --> U : Quay về, phiếu ở trạng thái chờ đồng bộ
+end
+@enduml

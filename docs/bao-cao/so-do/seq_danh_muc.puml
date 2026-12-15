@@ -1,0 +1,28 @@
+@startuml
+!include _style.iuml
+autonumber
+actor "Kiểm tra viên" as U
+participant "SyncScreen" as S
+participant "AssetCatalogRepositoryImpl" as R
+participant "SupabaseAssetRemoteDataSource" as RD
+participant "asset_merge.dart\n(planCatalogSync)" as M
+database "Isar" as DB
+U -> S : Đồng bộ ngay
+S -> R : sync()
+R -> RD : fetchAll()
+RD --> R : rows assets
+R -> DB : assetModels.where().findAll()
+R -> M : planCatalogSync(locals, remote)
+M -> M : ghép theo mã, so từng trường với baseJson
+M --> R : CatalogSyncPlan(toPush, toStore, conflicts)
+R -> RD : upsert(toPush)
+R -> DB : putAll(toStore)
+R --> S : CatalogSyncResult(pushed, pulled, conflicts)
+opt conflicts > 0
+  S --> U : Báo có xung đột
+  U -> S : Mở /sync/conflicts, chọn giá trị từng trường
+  S -> R : resolveConflict(code, useRemoteFields)
+  R -> M : resolveAssetConflict(local, fields)
+  R -> DB : put(resolved, isSynced = false)
+end
+@enduml

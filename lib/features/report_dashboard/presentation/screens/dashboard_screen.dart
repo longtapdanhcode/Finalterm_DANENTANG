@@ -8,6 +8,7 @@ import 'package:field_inventory_edge_ai/core/platform/app_mode.dart';
 import 'package:field_inventory_edge_ai/features/workspace/data/workspace_settings.dart';
 import 'package:field_inventory_edge_ai/features/auth/presentation/account_sheet.dart';
 import 'package:field_inventory_edge_ai/core/theme/fieldline_theme.dart';
+import 'package:field_inventory_edge_ai/features/offline_audit/presentation/screens/record_detail_screen.dart';
 import 'package:field_inventory_edge_ai/core/utils/responsive_layout.dart';
 import 'package:field_inventory_edge_ai/core/widgets/fieldline_widgets.dart';
 import 'package:field_inventory_edge_ai/features/damage_assessment/presentation/audit_labels.dart';
@@ -469,7 +470,7 @@ class _RecentAuditsCard extends ConsumerWidget {
             ),
           for (final (i, r) in records.indexed)
             InkWell(
-              onTap: r.isDraft ? () => resumeDraft(context, r) : null,
+              onTap: () => openAuditRecord(context, r),
               child: Container(
                 margin: const EdgeInsets.symmetric(horizontal: 24),
                 padding: const EdgeInsets.symmetric(vertical: 14),
@@ -980,10 +981,9 @@ class _MobileRecentAudit extends ConsumerWidget {
         ],
       ),
     );
-    if (!record.isDraft) return card;
     return InkWell(
       borderRadius: BorderRadius.circular(FlRadius.card),
-      onTap: () => resumeDraft(context, record),
+      onTap: () => openAuditRecord(context, record),
       child: card,
     );
   }

@@ -1,0 +1,34 @@
+@startuml
+!include _style.iuml
+left to right direction
+actor "Kiểm tra viên" as KTV
+actor "Người quản lý" as QL
+actor "Quản trị viên" as AD
+rectangle "Quản lý, đồng bộ và báo cáo" {
+  usecase "Đồng bộ phiếu đã ký" as DB
+  usecase "Đồng bộ tự động khi có mạng" as TD
+  usecase "Đồng bộ danh mục bề mặt" as DM
+  usecase "Đối chiếu xung đột danh mục" as XD
+  usecase "Thêm / sửa bề mặt" as SM
+  usecase "Xem Tổng quan chi phí" as TQ
+  usecase "Xem báo cáo theo kỳ" as BC
+  usecase "Xem trước và chia sẻ PDF" as PDF
+  usecase "Xem bảng đơn giá" as XG
+  usecase "Thêm / sửa / xoá đơn giá" as SG
+}
+KTV --> DB
+KTV --> DM
+KTV --> SM
+KTV --> TQ
+KTV --> BC
+KTV --> XG
+QL --> SM
+QL --> TQ
+QL --> BC
+QL --> XG
+AD --> SG
+TD .> DB : <<extend>>
+XD .> DM : <<extend>>
+PDF .> BC : <<extend>>
+SG ..> XG : <<include>>
+@enduml

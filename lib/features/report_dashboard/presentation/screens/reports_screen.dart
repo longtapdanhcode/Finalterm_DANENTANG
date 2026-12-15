@@ -5,6 +5,7 @@ import 'package:go_router/go_router.dart';
 
 import 'package:field_inventory_edge_ai/features/auth/presentation/auth_providers.dart';
 import 'package:field_inventory_edge_ai/core/theme/fieldline_theme.dart';
+import 'package:field_inventory_edge_ai/features/offline_audit/presentation/screens/record_detail_screen.dart';
 import 'package:field_inventory_edge_ai/core/utils/responsive_layout.dart';
 import 'package:field_inventory_edge_ai/core/widgets/fieldline_widgets.dart';
 import 'package:field_inventory_edge_ai/features/damage_assessment/presentation/audit_labels.dart';
@@ -134,7 +135,11 @@ class _ReportsScreenState extends ConsumerState<ReportsScreen> {
                 style: TextStyle(fontSize: 13, color: FlColors.muted),
               ),
             ),
-          for (final r in records.take(4)) _ReportListItem(record: r),
+          for (final r in records.take(4))
+            InkWell(
+              onTap: () => openAuditRecord(context, r),
+              child: _ReportListItem(record: r),
+            ),
         ],
       ),
     );
@@ -308,6 +313,29 @@ class _ReportsScreenState extends ConsumerState<ReportsScreen> {
           ),
         ),
         const Gap(8),
+        FlCard(
+          key: const Key('open-records'),
+          padding: const EdgeInsets.all(13),
+          onTap: () => context.push('/records'),
+          child: const Row(
+            children: [
+              IconTile(
+                icon: Icons.fact_check_outlined,
+                tone: FlTone.success,
+                circle: true,
+              ),
+              Gap(10),
+              Expanded(
+                child: Text(
+                  'Xem tất cả phiếu đã lập',
+                  style: TextStyle(fontSize: 14, fontWeight: FontWeight.w600),
+                ),
+              ),
+              Icon(Icons.chevron_right_rounded, color: FlColors.muted),
+            ],
+          ),
+        ),
+        const Gap(8),
         if (records.isEmpty)
           const Padding(
             padding: EdgeInsets.symmetric(vertical: 16),
@@ -319,7 +347,7 @@ class _ReportsScreenState extends ConsumerState<ReportsScreen> {
         for (final r in records.take(5)) ...[
           FlCard(
             padding: const EdgeInsets.all(13),
-            onTap: () => exportPdfReport(context, ref),
+            onTap: () => openAuditRecord(context, r),
             child: Row(
               children: [
                 const CircleAvatar(

@@ -4,6 +4,10 @@ import 'dart:typed_data';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_test/flutter_test.dart';
 
+import '../../helpers/evidence_fakes.dart';
+
+import 'package:field_inventory_edge_ai/features/offline_audit/data/cloud_record_restorer.dart';
+
 import 'package:field_inventory_edge_ai/core/network/connectivity_provider.dart';
 import 'package:field_inventory_edge_ai/features/asset_catalog/data/models/asset_model.dart';
 import 'package:field_inventory_edge_ai/features/asset_catalog/domain/repositories/asset_catalog_repository.dart';
@@ -133,6 +137,9 @@ void main() {
     final container = ProviderContainer(
       overrides: [
         isarAuditRepositoryProvider.overrideWithValue(auditRepo),
+        cloudRecordRestorerProvider.overrideWithValue(
+          NoopCloudRecordRestorer(),
+        ),
         syncRepositoryProvider.overrideWithValue(syncRepo),
         assetCatalogRepositoryProvider.overrideWithValue(catalogRepo),
         syncSettingsStoreProvider.overrideWithValue(settingsStore),

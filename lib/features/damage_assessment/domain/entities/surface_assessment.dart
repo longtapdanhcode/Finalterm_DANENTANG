@@ -160,6 +160,59 @@ class AssessedDamage {
   );
 }
 
+/// Hạng mục sửa chữa người kiểm kê tự thêm (ngoài 4 loại AI nhận diện),
+/// có đơn vị và đơn giá nhập tay. Không tính vào chỉ số hư hại, chỉ cộng tiền.
+@immutable
+class CustomRepairItem {
+  const CustomRepairItem({
+    required this.name,
+    required this.unit,
+    required this.quantity,
+    required this.unitPrice,
+  });
+
+  final String name;
+
+  /// Đơn vị hiển thị (m², m, cái…).
+  final String unit;
+  final double quantity;
+
+  /// Đơn giá nhập tay (VND / đơn vị).
+  final double unitPrice;
+
+  double get cost => (quantity * unitPrice).roundToDouble();
+
+  Map<String, dynamic> toJson() => {
+    'name': name,
+    'unit': unit,
+    'quantity': quantity,
+    'unit_price': unitPrice,
+  };
+
+  static CustomRepairItem? fromJson(Map<String, dynamic> json) {
+    final name = json['name'] as String?;
+    final quantity = (json['quantity'] as num?)?.toDouble();
+    if (name == null || quantity == null) return null;
+    return CustomRepairItem(
+      name: name,
+      unit: json['unit'] as String? ?? '',
+      quantity: quantity,
+      unitPrice: (json['unit_price'] as num?)?.toDouble() ?? 0,
+    );
+  }
+
+  @override
+  bool operator ==(Object other) =>
+      other is CustomRepairItem &&
+      other.name == name &&
+      other.unit == unit &&
+      other.quantity == quantity &&
+      other.unitPrice == unitPrice;
+
+  @override
+  int get hashCode => Object.hash(name, unit, quantity, unitPrice);
+}
+
 /// Kết quả đánh giá một bề mặt, lưu kèm phiếu kiểm kê.
 ///
 /// Lưu lại cả đơn giá tại thời điểm kiểm kê, nên báo cáo về sau không đổi khi
@@ -171,6 +224,7 @@ class SurfaceAssessment {
     required this.surfaceAreaM2,
     this.measurements = const [],
     this.items = const [],
+    this.extras = const [],
   });
 
   final SurfaceMaterial material;
@@ -184,9 +238,13 @@ class SurfaceAssessment {
   /// Kết quả theo từng loại hư hỏng.
   final List<AssessedDamage> items;
 
-  /// Tổng chi phí các hạng mục đã có đơn giá (VND).
+  /// Hạng mục sửa chữa nhập tay (đơn giá do người kiểm kê nhập).
+  final List<CustomRepairItem> extras;
+
+  /// Tổng chi phí các hạng mục đã có đơn giá (VND), gồm cả hạng mục nhập tay.
   double get totalCost =>
-      items.fold(0, (sum, i) => sum + (i.estimatedCost ?? 0));
+      items.fold<double>(0, (sum, i) => sum + (i.estimatedCost ?? 0)) +
+      extras.fold<double>(0, (sum, e) => sum + e.cost);
 
   /// Số hạng mục chưa có đơn giá (tổng tiền đang thiếu phần này).
   int get unpricedCount => items.where((i) => !i.hasPrice).length;
@@ -216,6 +274,7 @@ class SurfaceAssessment {
     'surface_area_m2': surfaceAreaM2,
     'measurements': [for (final m in measurements) m.toJson()],
     'items': [for (final i in items) i.toJson()],
+    if (extras.isNotEmpty) 'extras': [for (final e in extras) e.toJson()],
   };
 
   static SurfaceAssessment? fromJson(Map<String, dynamic> json) {
@@ -231,6 +290,7 @@ class SurfaceAssessment {
       surfaceAreaM2: area,
       measurements: list('measurements', DamageMeasurement.fromJson),
       items: list('items', AssessedDamage.fromJson),
+      extras: list('extras', CustomRepairItem.fromJson),
     );
   }
 
@@ -240,7 +300,8 @@ class SurfaceAssessment {
       other.material == material &&
       other.surfaceAreaM2 == surfaceAreaM2 &&
       listEquals(other.measurements, measurements) &&
-      listEquals(other.items, items);
+      listEquals(other.items, items) &&
+      listEquals(other.extras, extras);
 
   @override
   int get hashCode => Object.hash(
@@ -248,5 +309,6 @@ class SurfaceAssessment {
     surfaceAreaM2,
     Object.hashAll(measurements),
     Object.hashAll(items),
+    Object.hashAll(extras),
   );
 }

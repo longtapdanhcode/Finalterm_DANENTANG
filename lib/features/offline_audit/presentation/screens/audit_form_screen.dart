@@ -18,6 +18,8 @@ import 'package:field_inventory_edge_ai/features/damage_assessment/presentation/
 import 'package:field_inventory_edge_ai/features/damage_assessment/presentation/surface_assessment_section.dart';
 import 'package:field_inventory_edge_ai/features/edge_vision/data/repositories/damage_segmentation.dart';
 
+import 'package:field_inventory_edge_ai/features/asset_catalog/data/models/asset_model.dart';
+
 import '../../data/evidence_photo_store.dart';
 import '../../data/models/audit_record_model.dart';
 import '../../domain/entities/audit_condition.dart';
@@ -169,6 +171,28 @@ class _AuditFormScreenState extends ConsumerState<AuditFormScreen> {
       fallbackCategory();
     }
   }
+
+  /// Chọn bề mặt trong danh mục (khi chụp mà không quét được thẻ QR).
+  Future<void> _pickSurface() async {
+    FocusScope.of(context).unfocus();
+    final assets = ref.read(assetsProvider).value ?? const <AssetModel>[];
+    final picked = await showModalBottomSheet<AssetModel>(
+      context: context,
+      isScrollControlled: true,
+      showDragHandle: true,
+      builder: (_) => _SurfacePickerSheet(assets: assets),
+    );
+    if (picked == null || !mounted) return;
+    setState(() => _scanCodeController.text = picked.code);
+    await _fillFromCatalog(picked.code);
+  }
+
+  Widget get _pickSurfaceButton => IconButton(
+    key: const Key('pick-surface'),
+    icon: const Icon(Icons.list_alt_rounded, size: 20),
+    tooltip: 'Chọn bề mặt trong danh mục',
+    onPressed: _pickSurface,
+  );
 
   bool _assessmentUsed = false;
 
@@ -377,16 +401,18 @@ class _AuditFormScreenState extends ConsumerState<AuditFormScreen> {
                   label: 'Mã bề mặt (thẻ QR) *',
                   controller: _scanCodeController,
                   validator: (v) => _required(v, 'Vui lòng nhập mã bề mặt'),
-                  suffix: IconButton(
-                    icon: const Icon(Icons.copy_rounded, size: 16),
-                    tooltip: 'Sao chép mã',
-                    onPressed: () {
-                      Clipboard.setData(
-                        ClipboardData(text: _scanCodeController.text),
-                      );
-                      showFlSnack(context, 'Đã sao chép mã!');
-                    },
-                  ),
+                  suffix: widget.initialScanCode.isEmpty
+                      ? _pickSurfaceButton
+                      : IconButton(
+                          icon: const Icon(Icons.copy_rounded, size: 16),
+                          tooltip: 'Sao chép mã',
+                          onPressed: () {
+                            Clipboard.setData(
+                              ClipboardData(text: _scanCodeController.text),
+                            );
+                            showFlSnack(context, 'Đã sao chép mã!');
+                          },
+                        ),
                 ),
               ),
               const Gap(16),
@@ -653,8 +679,10 @@ class _AuditFormScreenState extends ConsumerState<AuditFormScreen> {
             _Field(
               label: 'Mã bề mặt (thẻ QR) *',
               controller: _scanCodeController,
+              hint: 'Gõ mã hoặc chọn trong danh mục',
               onChanged: (_) => setState(() {}),
               validator: (v) => _required(v, 'Vui lòng nhập mã bề mặt'),
+              suffix: _pickSurfaceButton,
             ),
           if (widget.initialScanCode.isEmpty) const Gap(12),
           _Field(
@@ -1372,6 +1400,98 @@ class _EvidencePhotoStrip extends StatelessWidget {
           style: const TextStyle(fontSize: 11, color: FlColors.muted),
         ),
       ],
+    );
+  }
+}
+
+/// Danh sách bề mặt trong danh mục để chọn khi không quét được thẻ QR.
+class _SurfacePickerSheet extends StatefulWidget {
+  const _SurfacePickerSheet({required this.assets});
+
+  final List<AssetModel> assets;
+
+  @override
+  State<_SurfacePickerSheet> createState() => _SurfacePickerSheetState();
+}
+
+class _SurfacePickerSheetState extends State<_SurfacePickerSheet> {
+  String _query = '';
+
+  @override
+  Widget build(BuildContext context) {
+    final q = _query.trim().toLowerCase();
+    final items = [
+      for (final a in widget.assets)
+        if (q.isEmpty ||
+            [
+              a.code,
+              a.name,
+              a.area ?? '',
+              a.location ?? '',
+            ].any((f) => f.toLowerCase().contains(q)))
+          a,
+    ];
+    return SafeArea(
+      child: SizedBox(
+        height: MediaQuery.sizeOf(context).height * 0.7,
+        child: Padding(
+          padding: EdgeInsets.fromLTRB(
+            20,
+            0,
+            20,
+            MediaQuery.viewInsetsOf(context).bottom,
+          ),
+          child: Column(
+            crossAxisAlignment: CrossAxisAlignment.stretch,
+            children: [
+              const Text(
+                'Chọn bề mặt',
+                style: TextStyle(fontSize: 18, fontWeight: FontWeight.w700),
+              ),
+              const Gap(12),
+              TextField(
+                key: const Key('surface-search'),
+                decoration: const InputDecoration(
+                  prefixIcon: Icon(Icons.search_rounded),
+                  hintText: 'Tìm theo mã, tên, tòa nhà, phòng',
+                ),
+                onChanged: (v) => setState(() => _query = v),
+              ),
+              const Gap(8),
+              Expanded(
+                child: items.isEmpty
+                    ? const Center(
+                        child: Text(
+                          'Không có bề mặt phù hợp. Gõ mã trực tiếp vào ô Mã bề mặt.',
+                          textAlign: TextAlign.center,
+                          style: TextStyle(color: FlColors.muted),
+                        ),
+                      )
+                    : ListView.separated(
+                        itemCount: items.length,
+                        separatorBuilder: (_, _) => const Divider(height: 1),
+                        itemBuilder: (_, i) {
+                          final a = items[i];
+                          return ListTile(
+                            contentPadding: EdgeInsets.zero,
+                            title: Text(a.name.isEmpty ? a.code : a.name),
+                            subtitle: Text(
+                              [
+                                a.code,
+                                if (a.location?.isNotEmpty ?? false)
+                                  a.location!,
+                                if (a.area?.isNotEmpty ?? false) a.area!,
+                              ].join(' · '),
+                            ),
+                            onTap: () => Navigator.of(context).pop(a),
+                          );
+                        },
+                      ),
+              ),
+            ],
+          ),
+        ),
+      ),
     );
   }
 }

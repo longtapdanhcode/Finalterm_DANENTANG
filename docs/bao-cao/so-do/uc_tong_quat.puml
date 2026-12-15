@@ -1,0 +1,41 @@
+@startuml
+!include _style.iuml
+left to right direction
+actor "Kiểm tra viên" as KTV
+actor "Người quản lý" as QL
+actor "Quản trị viên" as AD
+actor "Supabase" as SB <<hệ thống>>
+KTV <|-- AD
+QL <|-- AD
+rectangle "Fieldline" {
+  usecase "Đăng nhập / đăng ký" as U1
+  usecase "Quét thẻ QR và đo hư hỏng" as U2
+  usecase "Lập phiếu đánh giá bề mặt" as U3
+  usecase "Ký xác nhận phiếu" as U4
+  usecase "Xem vùng hư hỏng\ntrên ảnh minh chứng" as U5
+  usecase "Đồng bộ phiếu và danh mục" as U6
+  usecase "Quản lý danh mục\nphòng & bề mặt" as U7
+  usecase "Xem Tổng quan chi phí" as U8
+  usecase "Lập báo cáo, xuất PDF" as U9
+  usecase "Quản lý bảng đơn giá" as U10
+  usecase "Cấu hình đồng bộ, địa điểm" as U11
+}
+KTV --> U1
+KTV --> U2
+KTV --> U3
+KTV --> U4
+KTV --> U5
+KTV --> U6
+KTV --> U7
+KTV --> U8
+KTV --> U9
+KTV --> U11
+QL --> U1
+QL --> U7
+QL --> U8
+QL --> U9
+AD --> U10
+U6 --> SB
+U1 --> SB
+U10 --> SB
+@enduml

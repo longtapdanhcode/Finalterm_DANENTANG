@@ -38,6 +38,7 @@ class _SurfaceAssessmentSectionState
     extends ConsumerState<SurfaceAssessmentSection> {
   final _areaController = TextEditingController();
   final _rowControllers = <DamageRowDraft, TextEditingController>{};
+  final _extraControllers = <CustomItemDraft, _ExtraControllers>{};
   SurfaceAssessment? _lastReported;
   bool _reported = false;
 
@@ -66,6 +67,9 @@ class _SurfaceAssessmentSectionState
     for (final c in _rowControllers.values) {
       c.dispose();
     }
+    for (final c in _extraControllers.values) {
+      c.dispose();
+    }
     super.dispose();
   }
 
@@ -83,11 +87,34 @@ class _SurfaceAssessmentSectionState
       c.dispose();
       return true;
     });
+    for (final e in _draft.extras) {
+      _extraControllers[e]?.syncFrom(e);
+    }
+    _extraControllers.removeWhere((e, c) {
+      if (_draft.extras.contains(e)) return false;
+      c.dispose();
+      return true;
+    });
     if (mounted) setState(() {});
   }
 
   TextEditingController _controllerFor(DamageRowDraft row) => _rowControllers
       .putIfAbsent(row, () => TextEditingController(text: row.quantityText));
+
+  _ExtraControllers _extraFor(CustomItemDraft e) =>
+      _extraControllers.putIfAbsent(e, () => _ExtraControllers(e));
+
+  /// Hộp nhập kích thước đo bằng thước (cm), quy ra m² / m cho dòng [row].
+  Future<void> _measureWithRuler(DamageRowDraft row) async {
+    final q = await showDialog<double>(
+      context: context,
+      builder: (_) => DimensionDialog(type: row.type),
+    );
+    if (q == null || !mounted) return;
+    final text = formatDecimal(q, decimals: 4);
+    _controllerFor(row).text = text;
+    _draft.updateRow(row, quantity: text);
+  }
 
   void _report(SurfaceAssessment? a) {
     if (_reported && a == _lastReported) return;
@@ -172,6 +199,7 @@ class _SurfaceAssessmentSectionState
             onType: (t) => _draft.updateRow(row, type: t),
             onQuantity: (q) => _draft.updateRow(row, quantity: q),
             onRemove: () => _draft.removeRow(row),
+            onRuler: () => _measureWithRuler(row),
           ),
           const Gap(10),
         ],
@@ -202,6 +230,41 @@ class _SurfaceAssessmentSectionState
                 ],
               ),
             ),
+          ),
+        ),
+        if (_draft.extras.isNotEmpty) ...[
+          const Gap(6),
+          const Text(
+            'Hạng mục khác (nhập tay)',
+            style: TextStyle(fontSize: 12, fontWeight: FontWeight.w600),
+          ),
+          const Gap(8),
+          for (final e in _draft.extras) ...[
+            _ExtraRow(
+              key: ObjectKey(e),
+              item: e,
+              controllers: _extraFor(e),
+              enabled: widget.enabled,
+              onChanged: ({name, unit, quantity, price}) => _draft.updateExtra(
+                e,
+                name: name,
+                unit: unit,
+                quantity: quantity,
+                price: price,
+              ),
+              onRemove: () => _draft.removeExtra(e),
+            ),
+            const Gap(10),
+          ],
+        ],
+        Align(
+          alignment: Alignment.centerLeft,
+          child: TextButton.icon(
+            key: const Key('add-extra'),
+            onPressed: widget.enabled ? _draft.addExtra : null,
+            style: TextButton.styleFrom(padding: EdgeInsets.zero),
+            icon: const Icon(Icons.playlist_add_rounded, size: 18),
+            label: const Text('Thêm hạng mục khác (tự nhập đơn giá)'),
           ),
         ),
         if (error != null) ...[
@@ -235,6 +298,7 @@ class _DamageRow extends StatelessWidget {
     required this.onType,
     required this.onQuantity,
     required this.onRemove,
+    required this.onRuler,
   });
 
   final DamageRowDraft row;
@@ -243,9 +307,46 @@ class _DamageRow extends StatelessWidget {
   final ValueChanged<DamageType> onType;
   final ValueChanged<String> onQuantity;
   final VoidCallback onRemove;
+  final VoidCallback onRuler;
 
   @override
   Widget build(BuildContext context) {
+    final q = row.quantity;
+    final converted = q == null || q <= 0
+        ? null
+        : row.type.unit == MeasureUnit.meter
+        ? formatLengthWithCm(q)
+        : formatAreaWithCm2(q);
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.start,
+      children: [
+        _buildInputs(),
+        Row(
+          children: [
+            Expanded(
+              child: Text(
+                converted ?? 'Chưa có số đo',
+                key: const Key('damage-converted'),
+                style: const TextStyle(fontSize: 12, color: FlColors.muted),
+              ),
+            ),
+            TextButton.icon(
+              key: const Key('damage-ruler'),
+              onPressed: enabled ? onRuler : null,
+              style: TextButton.styleFrom(
+                visualDensity: VisualDensity.compact,
+                padding: const EdgeInsets.symmetric(horizontal: 6),
+              ),
+              icon: const Icon(Icons.straighten_rounded, size: 16),
+              label: const Text('Đo bằng thước (cm)'),
+            ),
+          ],
+        ),
+      ],
+    );
+  }
+
+  Widget _buildInputs() {
     final conf = row.confidence;
     return Row(
       crossAxisAlignment: CrossAxisAlignment.start,
@@ -353,7 +454,26 @@ class _AssessmentSummary extends StatelessWidget {
               ),
             const Gap(10),
           ],
-          if (a.items.isEmpty)
+          for (final e in a.extras) ...[
+            Row(
+              children: [
+                Expanded(
+                  child: Text(
+                    e.name,
+                    style: const TextStyle(fontWeight: FontWeight.w600),
+                  ),
+                ),
+                const StatusPill(label: 'Nhập tay', tone: FlTone.info),
+              ],
+            ),
+            const Gap(4),
+            Text(
+              '${formatDecimal(e.quantity)} ${e.unit} × ${formatVnd(e.unitPrice)} = ${formatVnd(e.cost)}',
+              style: const TextStyle(fontSize: 12, color: FlColors.muted),
+            ),
+            const Gap(10),
+          ],
+          if (a.items.isEmpty && a.extras.isEmpty)
             const Padding(
               padding: EdgeInsets.only(bottom: 10),
               child: Text('Không ghi nhận hư hỏng trên bề mặt này.'),
@@ -409,4 +529,257 @@ class _AssessmentSummary extends StatelessWidget {
     DamageSeverity.moderate => FlTone.warning,
     DamageSeverity.severe => FlTone.danger,
   };
+}
+
+/// Các ô nhập của một hạng mục khác, giữ con trỏ khi gõ.
+class _ExtraControllers {
+  _ExtraControllers(CustomItemDraft e)
+    : name = TextEditingController(text: e.name),
+      quantity = TextEditingController(text: e.quantityText),
+      price = TextEditingController(text: e.priceText);
+
+  final TextEditingController name;
+  final TextEditingController quantity;
+  final TextEditingController price;
+
+  void syncFrom(CustomItemDraft e) {
+    if (name.text != e.name) name.text = e.name;
+    if (quantity.text != e.quantityText) quantity.text = e.quantityText;
+    if (price.text != e.priceText) price.text = e.priceText;
+  }
+
+  void dispose() {
+    name.dispose();
+    quantity.dispose();
+    price.dispose();
+  }
+}
+
+typedef _ExtraChanged = void Function({
+  String? name,
+  String? unit,
+  String? quantity,
+  String? price,
+});
+
+class _ExtraRow extends StatelessWidget {
+  const _ExtraRow({
+    super.key,
+    required this.item,
+    required this.controllers,
+    required this.enabled,
+    required this.onChanged,
+    required this.onRemove,
+  });
+
+  final CustomItemDraft item;
+  final _ExtraControllers controllers;
+  final bool enabled;
+  final _ExtraChanged onChanged;
+  final VoidCallback onRemove;
+
+  @override
+  Widget build(BuildContext context) {
+    final cost = item.cost;
+    final units = {...customItemUnits, item.unit}.toList();
+    return Container(
+      padding: const EdgeInsets.fromLTRB(12, 4, 0, 8),
+      decoration: BoxDecoration(
+        borderRadius: BorderRadius.circular(FlRadius.control),
+        border: Border.all(color: FlColors.border),
+      ),
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.stretch,
+        children: [
+          Row(
+            children: [
+              Expanded(
+                child: TextField(
+                  key: const Key('extra-name'),
+                  controller: controllers.name,
+                  enabled: enabled,
+                  textCapitalization: TextCapitalization.sentences,
+                  decoration: const InputDecoration(
+                    labelText: 'Tên hạng mục',
+                    hintText: 'Ví dụ: Thay bóng đèn, vá trần thạch cao',
+                  ),
+                  onChanged: (v) => onChanged(name: v),
+                ),
+              ),
+              IconButton(
+                tooltip: 'Xoá',
+                onPressed: enabled ? onRemove : null,
+                icon: const Icon(Icons.close_rounded, color: FlColors.muted),
+              ),
+            ],
+          ),
+          Padding(
+            padding: const EdgeInsets.only(right: 12),
+            child: Row(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                Expanded(
+                  flex: 3,
+                  child: TextField(
+                    key: const Key('extra-quantity'),
+                    controller: controllers.quantity,
+                    enabled: enabled,
+                    keyboardType: const TextInputType.numberWithOptions(
+                      decimal: true,
+                    ),
+                    inputFormatters: [_decimalInput],
+                    decoration: const InputDecoration(labelText: 'Khối lượng'),
+                    onChanged: (v) => onChanged(quantity: v),
+                  ),
+                ),
+                const Gap(8),
+                Expanded(
+                  flex: 2,
+                  child: DropdownButtonFormField<String>(
+                    key: const Key('extra-unit'),
+                    initialValue: item.unit,
+                    isExpanded: true,
+                    decoration: const InputDecoration(labelText: 'Đơn vị'),
+                    items: [
+                      for (final u in units)
+                        DropdownMenuItem(value: u, child: Text(u)),
+                    ],
+                    onChanged: enabled
+                        ? (u) => u == null ? null : onChanged(unit: u)
+                        : null,
+                  ),
+                ),
+                const Gap(8),
+                Expanded(
+                  flex: 4,
+                  child: TextField(
+                    key: const Key('extra-price'),
+                    controller: controllers.price,
+                    enabled: enabled,
+                    keyboardType: TextInputType.number,
+                    inputFormatters: [_decimalInput],
+                    decoration: const InputDecoration(
+                      labelText: 'Đơn giá',
+                      suffixText: 'đ',
+                    ),
+                    onChanged: (v) => onChanged(price: v),
+                  ),
+                ),
+              ],
+            ),
+          ),
+          const Gap(6),
+          Text(
+            cost == null ? 'Thành tiền: —' : 'Thành tiền: ${formatVnd(cost)}',
+            style: const TextStyle(fontSize: 12, color: FlColors.muted),
+          ),
+        ],
+      ),
+    );
+  }
+}
+
+/// Hộp nhập kích thước vùng hư hỏng đo bằng thước (cm). Trả về khối lượng
+/// theo đơn vị của loại hư hỏng (m² hoặc m), hoặc `null` khi huỷ.
+class DimensionDialog extends StatefulWidget {
+  const DimensionDialog({super.key, required this.type});
+
+  final DamageType type;
+
+  @override
+  State<DimensionDialog> createState() => _DimensionDialogState();
+}
+
+class _DimensionDialogState extends State<DimensionDialog> {
+  final _length = TextEditingController();
+  final _width = TextEditingController();
+  final _count = TextEditingController(text: '1');
+
+  bool get _isLength => widget.type.unit == MeasureUnit.meter;
+
+  double? get _result => quantityFromCm(
+    unit: widget.type.unit,
+    lengthCm: parseDecimal(_length.text),
+    widthCm: parseDecimal(_width.text),
+    count: int.tryParse(_count.text.trim()) ?? 0,
+  );
+
+  @override
+  void dispose() {
+    _length.dispose();
+    _width.dispose();
+    _count.dispose();
+    super.dispose();
+  }
+
+  Widget _field(
+    TextEditingController c,
+    String label,
+    Key key, {
+    bool integer = false,
+  }) => TextField(
+    key: key,
+    controller: c,
+    keyboardType: integer
+        ? TextInputType.number
+        : const TextInputType.numberWithOptions(decimal: true),
+    inputFormatters: [
+      integer ? FilteringTextInputFormatter.digitsOnly : _decimalInput,
+    ],
+    decoration: InputDecoration(
+      labelText: label,
+      suffixText: integer ? 'vùng' : 'cm',
+    ),
+    onChanged: (_) => setState(() {}),
+  );
+
+  @override
+  Widget build(BuildContext context) {
+    final r = _result;
+    return AlertDialog(
+      title: Text('Đo ${widget.type.shortLabel.toLowerCase()} bằng thước'),
+      content: Column(
+        mainAxisSize: MainAxisSize.min,
+        crossAxisAlignment: CrossAxisAlignment.stretch,
+        children: [
+          Text(
+            _isLength ? 'Nhập chiều dài vết nứt đo dọc theo vết.' : 'Nhập chiều dài và chiều rộng vùng hư hỏng (khung chữ nhật bao quanh).',
+            style: const TextStyle(fontSize: 12, color: FlColors.muted),
+          ),
+          const Gap(12),
+          _field(_length, 'Chiều dài', const Key('dim-length')),
+          if (!_isLength) ...[
+            const Gap(10),
+            _field(_width, 'Chiều rộng', const Key('dim-width')),
+          ],
+          const Gap(10),
+          _field(
+            _count,
+            'Số vùng giống nhau',
+            const Key('dim-count'),
+            integer: true,
+          ),
+          const Gap(14),
+          Text(
+            r == null
+                ? 'Kết quả: —'
+                : 'Kết quả: ${_isLength ? formatLengthWithCm(r) : formatAreaWithCm2(r)}',
+            key: const Key('dim-result'),
+            style: const TextStyle(fontWeight: FontWeight.w600),
+          ),
+        ],
+      ),
+      actions: [
+        TextButton(
+          onPressed: () => Navigator.of(context).pop(),
+          child: const Text('Huỷ'),
+        ),
+        FilledButton(
+          key: const Key('dim-apply'),
+          onPressed: r == null ? null : () => Navigator.of(context).pop(r),
+          child: const Text('Áp dụng'),
+        ),
+      ],
+    );
+  }
 }

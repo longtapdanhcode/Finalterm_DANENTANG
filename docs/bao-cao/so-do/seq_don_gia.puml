@@ -1,0 +1,41 @@
+@startuml
+!include _style.iuml
+autonumber
+actor "Quản trị viên" as A
+participant "RepairRatesScreen" as S
+participant "repairRateTableProvider" as P
+participant "RepairRateRepository" as R
+participant "SupabaseRepairRateRemoteSource" as RS
+participant "RepairRateCacheStore" as CS
+participant "SupabaseRepairRateWriter" as W
+participant "PostgreSQL\nrepair_cost_rates" as PG
+A -> S : Mở Đơn giá sửa chữa
+S -> P : watch
+P -> R : load()
+R -> RS : fetchAll() (timeout 10 s)
+alt tải được, không rỗng
+  RS --> R : rows
+  R -> CS : save(rows)
+  R --> P : RepairRateTable(source: remote)
+else lỗi / rỗng
+  R -> CS : read()
+  alt có bản đệm
+    R --> P : RepairRateTable(source: cache)
+  else
+    R --> P : RepairRateTable(sampleRepairRates, source: sample)
+  end
+end
+P --> S : bảng đơn giá
+S -> S : signedInUser.role == admin && source == remote ?
+A -> S : Chạm dòng, nhập 120.000, Lưu
+S -> W : upsert(RepairRate(isSample: false))
+W -> PG : upsert(onConflict: material,damage_type,severity)
+PG -> PG : RLS: is_admin()
+PG --> W : OK
+opt đổi chất liệu / loại / mức độ
+  S -> W : delete(dòng cũ)
+  W -> PG : delete (material is null → isFilter)
+end
+S -> P : invalidate → tải lại
+S --> A : SnackBar "Đã lưu đơn giá."
+@enduml

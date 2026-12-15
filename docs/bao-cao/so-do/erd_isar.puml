@@ -1,0 +1,44 @@
+@startuml
+!include _style.iuml
+hide circle
+entity "AuditRecordModel (Isar)" as R {
+  * id : int (tự tăng)
+  --
+  scanCode : String
+  assetName, area, location : String?
+  condition, notes, aiDetectedLabel : String?
+  quantity : int
+  timestamp : DateTime
+  signatureBytes : List<int>? (PNG)
+  signerName, signerRole : String?
+  photoFiles : List<String>? (tên tệp)
+  isSynced : bool
+  damageAssessmentJson : String?
+  estimatedCost : double?
+  damageIndex : double?
+}
+entity "AssetModel (Isar)" as A {
+  * code : String (id)
+  --
+  name, category, area, location : String
+  quantity : int
+  surfaceAreaM2 : double?
+  status : String
+  lastAuditAt, updatedAt : DateTime?
+  isSynced : bool
+  baseJson, conflictJson : String?
+}
+entity "Thư mục ảnh minh chứng" as F {
+  * tên tệp .jpg
+}
+entity "Bộ nhớ đệm đơn giá\n(tệp / shared_preferences)" as C {
+  rates : JSON
+  fetchedAt : DateTime
+}
+entity "SyncSettings, WorkspaceSettings\n(shared_preferences)" as S {
+  autoSync, wifiOnlyPhotos
+  siteName, shift
+}
+A ||..o{ R : code = scanCode
+R ||..o{ F : photoFiles
+@enduml
