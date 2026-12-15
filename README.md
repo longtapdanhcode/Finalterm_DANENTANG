@@ -21,6 +21,7 @@ Bản **web** là trung tâm quản lý: xem số liệu, báo cáo và quản l
 ```
 Quét thẻ QR trên bề mặt
  → AI tìm vùng hư hỏng trong khung xanh, thẻ QR làm thước đo
+   (AI không nhận ra: bấm Chụp hoặc Lập phiếu (nhập tay), đo bằng thước theo cm)
  → Phiếu: chọn chất liệu, nhập/kiểm tra diện tích bề mặt, sửa số đo nếu cần
  → App tính chỉ số, mức độ, chi phí theo bảng đơn giá
  → Ký xác nhận → lưu trên máy → tự đồng bộ
@@ -44,6 +45,8 @@ Quét thẻ QR trên bề mặt
 - **Bản nháp:** phiếu chưa ký không đồng bộ và không vào báo cáo.
 - **Offline-first và tự đồng bộ:** debounce 3 giây, retry lùi dần từ 30 giây đến tối đa 5 phút. Bảng đơn giá được lưu trên máy nên **tính được tiền cả khi ngoại tuyến**.
 - **Phòng & bề mặt:** danh mục theo tòa nhà / phòng, có chất liệu và diện tích bề mặt. Khi máy và cloud sửa cùng một mục, app hiện màn đối chiếu.
+- **Nhập tay khi AI không nhận ra:** nút Chụp lấy khung hình làm ảnh minh chứng; nút "Đo bằng thước (cm)" quy dài × rộng ra m² / cm²; hạng mục sửa chữa khác tự nhập đơn giá.
+- **Phiếu đã lập:** xem lại mọi phiếu trên app và web, lọc theo ngày, tháng, khoảng ngày, trạng thái, tòa nhà, mức hư hỏng; danh sách chia theo tháng → ngày kèm tổng chi phí. Trang chi tiết có số đo, chi phí, **gợi ý sửa chữa** theo bảng đơn giá, ảnh minh chứng và chữ ký. Cài lại app thì phiếu của tài khoản được tải lại từ Supabase.
 - **Tổng quan & Báo cáo:**
   - Chi phí sửa chữa ước tính, **điểm cơ sở vật chất** (0–100), số bề mặt theo mức Nặng / Vừa / Nhẹ, các phòng cần ưu tiên.
   - Chọn kỳ báo cáo theo tháng, xem trước PDF.
@@ -129,6 +132,7 @@ docs/kiem-thu/              # Biên bản kiểm thử thủ công
 | `/login`, `/register` | Đăng nhập / Đăng ký | ✅ | ✅ |
 | `/` | Tổng quan (có chi phí sửa chữa) | ✅ | ✅ |
 | `/assets`, `/assets/new`, `/assets/:code` | Phòng & bề mặt, thêm/sửa | ✅ | ✅ |
+| `/records`, `/records/:id` | Phiếu đã lập (lọc theo ngày/tháng), chi tiết phiếu và gợi ý sửa chữa | ✅ | ✅ |
 | `/reports`, `/reports/preview` | Báo cáo, xem trước PDF | ✅ | ✅ |
 | `/repair-rates` | Bảng đơn giá sửa chữa (admin sửa) | ✅ | ✅ |
 | `/locations`, `/settings` | Địa điểm, Cài đặt | ✅ | ✅ |
