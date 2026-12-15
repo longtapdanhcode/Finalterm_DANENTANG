@@ -38,6 +38,61 @@ class DamageRowDraft {
   }
 }
 
+/// Một hạng mục sửa chữa nhập tay đang sửa trên phiếu.
+class CustomItemDraft {
+  CustomItemDraft({
+    this.name = '',
+    this.unit = 'm²',
+    this.quantityText = '',
+    this.priceText = '',
+  });
+
+  String name;
+  String unit;
+  String quantityText;
+  String priceText;
+
+  double? get quantity => parseDecimal(quantityText);
+
+  /// Đơn giá cho phép gõ dấu chấm/phẩy phân tách hàng nghìn.
+  double? get unitPrice => parseVnd(priceText);
+
+  double? get cost {
+    final q = quantity, p = unitPrice;
+    return q == null || p == null ? null : (q * p).roundToDouble();
+  }
+
+  CustomRepairItem? toItem() {
+    final q = quantity, p = unitPrice;
+    if (name.trim().isEmpty || q == null || q <= 0 || p == null || p < 0) {
+      return null;
+    }
+    return CustomRepairItem(
+      name: name.trim(),
+      unit: unit,
+      quantity: q,
+      unitPrice: p,
+    );
+  }
+}
+
+/// Đơn vị gợi ý cho hạng mục nhập tay.
+const customItemUnits = ['m²', 'm', 'cái', 'bộ', 'lần'];
+
+/// Quy kích thước đo bằng thước (cm) ra khối lượng theo [unit] của loại hư
+/// hỏng: m² = dài × rộng × số vùng; m = dài × số vùng. `null` khi thiếu số.
+double? quantityFromCm({
+  required MeasureUnit unit,
+  required double? lengthCm,
+  double? widthCm,
+  int count = 1,
+}) {
+  if (lengthCm == null || lengthCm <= 0 || count < 1) return null;
+  if (unit == MeasureUnit.meter) return lengthCm / 100 * count;
+  if (widthCm == null || widthCm <= 0) return null;
+  return lengthCm * widthCm / 10000 * count;
+}
+
 /// Trạng thái phần "Đánh giá hư hỏng bề mặt" trên phiếu kiểm kê.
 class SurfaceAssessmentDraft extends ChangeNotifier {
   SurfaceAssessmentDraft();
@@ -45,6 +100,7 @@ class SurfaceAssessmentDraft extends ChangeNotifier {
   SurfaceMaterial material = SurfaceMaterial.paintedWall;
   String surfaceAreaText = '';
   final List<DamageRowDraft> rows = [];
+  final List<CustomItemDraft> extras = [];
 
   /// Diện tích vùng AI nhìn thấy lúc quét (gợi ý, không tự điền).
   double? capturedAreaM2;
@@ -88,6 +144,17 @@ class SurfaceAssessmentDraft extends ChangeNotifier {
             confidence: m.confidence,
           ),
       ]);
+    extras
+      ..clear()
+      ..addAll([
+        for (final e in a.extras)
+          CustomItemDraft(
+            name: e.name,
+            unit: e.unit,
+            quantityText: formatDecimal(e.quantity),
+            priceText: formatDecimal(e.unitPrice, decimals: 0),
+          ),
+      ]);
     notifyListeners();
   }
 
@@ -124,6 +191,30 @@ class SurfaceAssessmentDraft extends ChangeNotifier {
     notifyListeners();
   }
 
+  void addExtra() {
+    extras.add(CustomItemDraft());
+    notifyListeners();
+  }
+
+  void removeExtra(CustomItemDraft item) {
+    extras.remove(item);
+    notifyListeners();
+  }
+
+  void updateExtra(
+    CustomItemDraft item, {
+    String? name,
+    String? unit,
+    String? quantity,
+    String? price,
+  }) {
+    if (name != null) item.name = name;
+    if (unit != null) item.unit = unit;
+    if (quantity != null) item.quantityText = quantity;
+    if (price != null) item.priceText = price;
+    notifyListeners();
+  }
+
   double? get surfaceAreaM2 => parseDecimal(surfaceAreaText);
 
   List<DamageMeasurement> get measurements => [
@@ -131,7 +222,8 @@ class SurfaceAssessmentDraft extends ChangeNotifier {
   ];
 
   /// Có nhập gì vào phần đánh giá không (không thì phiếu lưu như cũ).
-  bool get isUsed => rows.isNotEmpty || surfaceAreaText.trim().isNotEmpty;
+  bool get isUsed =>
+      rows.isNotEmpty || extras.isNotEmpty || surfaceAreaText.trim().isNotEmpty;
 
   /// Lỗi cần sửa trước khi lưu, hoặc `null`.
   String? validate() {
@@ -146,6 +238,19 @@ class SurfaceAssessmentDraft extends ChangeNotifier {
         return 'Nhập số đo cho "${r.type.label}" hoặc xoá dòng này';
       }
     }
+    for (final e in extras) {
+      if (e.name.trim().isEmpty) {
+        return 'Nhập tên hạng mục khác hoặc xoá dòng này';
+      }
+      final q = e.quantity;
+      if (q == null || q <= 0) {
+        return 'Nhập khối lượng cho "${e.name.trim()}" hoặc xoá dòng này';
+      }
+      final p = e.unitPrice;
+      if (p == null || p < 0) {
+        return 'Nhập đơn giá cho "${e.name.trim()}"';
+      }
+    }
     return null;
   }
 
@@ -156,6 +261,7 @@ class SurfaceAssessmentDraft extends ChangeNotifier {
       material: material,
       surfaceAreaM2: surfaceAreaM2!,
       measurements: measurements,
+      extras: [for (final e in extras) ?e.toItem()],
     );
   }
 }

@@ -338,7 +338,7 @@ class PdfReportGenerator {
                           ),
                           field(
                             'Hư hỏng (ước tính)',
-                            a.items.isEmpty
+                            a.items.isEmpty && a.extras.isEmpty
                                 ? 'Không ghi nhận'
                                 : [
                                     for (final i in a.items)
@@ -346,6 +346,9 @@ class PdfReportGenerator {
                                           ' • ${i.severity.label}'
                                           '${i.fullSurface ? ' (xử lý cả bề mặt)' : ''}'
                                           ' • ${i.hasPrice ? formatVnd(i.estimatedCost!) : 'chưa có đơn giá'}',
+                                    for (final e in a.extras)
+                                      '${e.name} (nhập tay): ${formatDecimal(e.quantity)} ${e.unit}'
+                                          ' • ${formatVnd(e.cost)}',
                                   ].join('\n'),
                           ),
                           field(

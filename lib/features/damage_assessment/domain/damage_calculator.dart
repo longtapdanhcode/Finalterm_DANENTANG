@@ -50,6 +50,7 @@ class DamageCalculator {
     required SurfaceMaterial material,
     required double surfaceAreaM2,
     required List<DamageMeasurement> measurements,
+    List<CustomRepairItem> extras = const [],
   }) {
     if (!(surfaceAreaM2 > 0)) {
       throw ArgumentError.value(
@@ -93,6 +94,7 @@ class DamageCalculator {
       surfaceAreaM2: surfaceAreaM2,
       measurements: List.unmodifiable(measurements),
       items: List.unmodifiable(items),
+      extras: List.unmodifiable(extras),
     );
   }
 
@@ -145,9 +147,11 @@ class DamageCalculator {
   }
 }
 
-/// Tình trạng ghi vào phiếu, suy ra từ mức hư hỏng nặng nhất.
+/// Tình trạng ghi vào phiếu, suy ra từ mức hư hỏng nặng nhất. Chỉ có hạng
+/// mục nhập tay (không rõ mức độ) thì là "Cần kiểm tra".
 AuditCondition conditionForAssessment(SurfaceAssessment assessment) =>
     switch (assessment.worstSeverity) {
+      null when assessment.extras.isNotEmpty => AuditCondition.check,
       null => AuditCondition.good,
       DamageSeverity.light || DamageSeverity.moderate => AuditCondition.check,
       DamageSeverity.severe => AuditCondition.damaged,
